@@ -1,11 +1,11 @@
-const CACHE_NAME = 'bowling-b1v73';
+const CACHE_NAME = 'bowling-b1v74';
 const APP_FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/bowling.svg',
   './images/bowling-home.png',
-  './sqlite-worker.js?v=b1v73'
+  './sqlite-worker.js?v=b1v74'
 ];
 
 self.addEventListener('install', event => {

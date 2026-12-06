@@ -198,6 +198,7 @@
     #scoreDetailsScreen .details-keypad-grid {gap:4px;}
     #scoreDetailsScreen .details-marks {margin:4px 0; padding:4px; gap:4px 10px;}
     #scoreDetailsScreen .list-note {display:none;}
+    .details-keypad button:disabled, #detailsMarks label:has(input:disabled) {opacity:.35; cursor:default;}
     #detailsMarks label:has([value="split"]) {color:#c00;}
     #detailsMarks label:has([value="wide-split"]) {color:#087b32;}
     #detailsMarks label:has([value="stacked-wood"]) {color:#b85b00;}
@@ -212,7 +213,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v73</div>
+    <div class="version">b1v74</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -253,7 +254,11 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v73</strong></p>
+      <p>Application version: <strong>b1v74</strong></p>
+      <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
+        <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
+        <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
+      </div>
       <div class="score-order-panel" id="scoreOrderPanel">
         <div class="score-order-panel-main">
           <p><strong>Score entry Next-button order</strong></p>
@@ -458,7 +463,7 @@
       <div class="app-message-actions" id="appMessageActions"><button class="action-button primary" id="appMessageOk" type="button">OK</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v73</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v74</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -1432,6 +1437,38 @@
       renderFrameDetails();
     }
     let activeDetailsInput = null;
+    let scoreFillMode = 'playing';
+    try { if(localStorage.getItem('bowling-score-fill-mode') === 'pictures') scoreFillMode='pictures'; } catch(_) {}
+    document.querySelectorAll('[name="scoreFillMode"]').forEach(r => {
+      r.checked = r.value === scoreFillMode;
+      r.addEventListener('change', () => { if(r.checked) { scoreFillMode=r.value; try {localStorage.setItem('bowling-score-fill-mode',scoreFillMode);} catch(_) {} } });
+    });
+    function legalRollKeys(frame, index, rolls) {
+      const fresh = ['X','-','0','1','2','3','4','5','6','7','8','9'];
+      const remaining = a => {
+        if (!/^[0-9-]$/.test(a || '')) return [];
+        const n = a === '-' ? 0 : Number(a);
+        return ['-','0','/', ...Array.from({length:9-n},(_,i)=>String(i+1))];
+      };
+      if(index===0) return fresh;
+      if(index===1) return frame===10 && rolls[0]==='X' ? fresh : remaining(rolls[0]);
+      if(frame!==10) return [];
+      if(rolls[1]==='/' || (rolls[0]==='X' && rolls[1]==='X')) return fresh;
+      return rolls[0]==='X' ? remaining(rolls[1]) : [];
+    }
+    function rollContext(input) {
+      const frame=Number(input.dataset.frameRoll), index=Number(input.dataset.rollIndex);
+      const cells=detailsInputsInEntryOrder().filter(el=>Number(el.dataset.frameRoll)===frame);
+      return {frame,index,cells,keys:legalRollKeys(frame,index,cells.map(el=>el.value))};
+    }
+    function refreshDetailsControls() {
+      const c=activeDetailsInput ? rollContext(activeDetailsInput) : null;
+      document.querySelectorAll('[data-pad-key]').forEach(b=>{b.disabled=!c || (!['NEXT','CLEAR','BACK'].includes(b.dataset.padKey) && !c.keys.includes(b.dataset.padKey));});
+      document.querySelectorAll('[name="detailsMark"]').forEach(r=>{
+        const pin=['seven-pin','ten-pin'].includes(r.value);
+        r.disabled=!c || !c.keys.length || (c.frame!==10 && c.index!==0) || (pin && !c.keys.includes('9'));
+      });
+    }
     function detailsInputsInEntryOrder() {
       // Only the ball/roll cells are entry controls. Frame scores and the game
       // total are calculated automatically from the entered rolls.
@@ -1466,11 +1503,12 @@
         : 'Game Total';
       revealActiveDetailsFrame(input);
       refreshDetailsMarks();
+      refreshDetailsControls();
     }
     function advanceDetailsInput() {
       const list = detailsInputsInEntryOrder();
       const idx = list.indexOf(activeDetailsInput);
-      if (idx >= 0 && idx < list.length-1) selectDetailsInput(list[idx+1]);
+      if (idx >= 0) { const next=list.slice(idx+1).find(el=>rollContext(el).keys.length); if(next) selectDetailsInput(next); else refreshDetailsControls(); }
     }
     function calculateFrameScores() {
       const parsedFrames = [];
@@ -1631,7 +1669,8 @@
     document.querySelectorAll('input[name="detailsMark"]').forEach(radio => {
       radio.addEventListener('pointerdown', () => { previousDetailsMark = radio.checked ? radio.value : ''; });
       radio.addEventListener('click', async () => {
-        if (!activeDetailsInput || detailsLoading) return;
+        if (!activeDetailsInput || detailsLoading || radio.disabled) return;
+        const markedInput=activeDetailsInput;
         const marks = {...loadDetailsMarks()};
         const identity=markIdentity(); const token=detailsRenderToken;
         const key = `${activeDetailsInput.dataset.frameRoll}:${activeDetailsInput.dataset.rollIndex}`;
@@ -1640,7 +1679,13 @@
         previousDetailsMark = '';
         const [f,i]=key.split(':').map(Number);
         try {await dbCall('saveThrowMark',{...identity,FrameNumber:f,BallNumber:i+1,Mark:marks[key]||null});
-          if(token===detailsRenderToken){currentThrowMarks=marks;refreshDetailsMarks();}
+          if(token===detailsRenderToken){currentThrowMarks=marks;refreshDetailsMarks();
+            if(marks[key] && ['seven-pin','ten-pin'].includes(marks[key])) {
+              markedInput.value='9'; calculateFrameScores(); persistFrameDetailsFromScreen();
+              if(activeDetailsInput===markedInput) advanceDetailsInput();
+            }
+            refreshDetailsControls();
+          }
         } catch(e){if(token===detailsRenderToken)refreshDetailsMarks();showAppMessage('Unable to save throw marking: '+e.message);}
 
       });
@@ -1667,10 +1712,10 @@
       const input = activeDetailsInput;
       if (!input) return;
       if (key === 'NEXT') { advanceDetailsInput(); return; }
-      if (key === 'CLEAR') { input.value=''; calculateFrameScores(); persistFrameDetailsFromScreen(); return; }
+      if (key === 'CLEAR') { input.value=''; calculateFrameScores(); persistFrameDetailsFromScreen(); refreshDetailsControls(); return; }
       if (key === 'BACK') {
         input.value = input.value.slice(0,-1);
-        calculateFrameScores(); persistFrameDetailsFromScreen();
+        calculateFrameScores(); persistFrameDetailsFromScreen(); refreshDetailsControls();
         return;
       }
       const isRoll = input.hasAttribute('data-frame-roll');
@@ -1680,11 +1725,17 @@
         const frame = Number(input.dataset.frameRoll);
         const frameCells = list.filter(el => Number(el.dataset.frameRoll) === frame);
         const wasComplete = frameComplete(frame, frameCells.map(el=>el.value));
-        input.value = val;
+        input.value = val === '0' ? '-' : val;
         if (frame < 10 && Number(input.dataset.rollIndex) === 0 && val === 'X') frameCells[1].value = '';
         calculateFrameScores();
         persistFrameDetailsFromScreen();
-        if (!wasComplete && frameComplete(frame, frameCells.map(el=>el.value)) && rotateBowler(frame)) return;
+        // Remove deliveries no longer legal after editing an earlier throw.
+        for(let i=1;i<frameCells.length;i++) {
+          const v=frameCells[i].value;
+          if(v && !legalRollKeys(frame,i,frameCells.map(el=>el.value)).includes(v)) frameCells[i].value='';
+        }
+        calculateFrameScores(); persistFrameDetailsFromScreen();
+        if (!wasComplete && frameComplete(frame, frameCells.map(el=>el.value)) && (scoreFillMode==='playing' || frame===10) && rotateBowler(frame)) return;
         if (val === 'X' && Number(input.dataset.frameRoll) < 10 && Number(input.dataset.rollIndex) === 0) {
           const nextFrame = Number(input.dataset.frameRoll) + 1;
           const next = document.querySelector(`#scoreDetailsTableWrap [data-frame-roll="${nextFrame}"][data-roll-index="0"]`);
@@ -1702,7 +1753,7 @@
     }
     document.getElementById('detailsKeypad').addEventListener('click', event => {
       const button = event.target.closest('[data-pad-key]');
-      if (button) {
+      if (button && !button.disabled) {
         button.classList.add('key-flash');
         clearTimeout(button.flashTimer);
         button.flashTimer = setTimeout(() => button.classList.remove('key-flash'), 150);
@@ -1895,7 +1946,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v73', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v74', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);
