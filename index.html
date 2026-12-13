@@ -192,7 +192,7 @@
     #scoreDetailsScreen {min-width:0; overflow:hidden;}
     #scoreDetailsTableWrap {overflow-x:auto; overflow-y:hidden;}
     @keyframes bowler-spin {to {transform:rotate(360deg);}}
-    #bowlerSpinner {display:inline-block;width:16px;height:16px;border:3px solid #b8d5e4;border-top-color:#103c58;border-radius:50%;animation:bowler-spin .7s linear infinite;flex-shrink:0;}
+    #bowlerSpinner {display:inline-block;position:fixed;left:50%;top:50%;margin-left:-18px;margin-top:-18px;z-index:1000;width:36px;height:36px;border:4px solid #b8d5e4;border-top-color:#103c58;border-radius:50%;animation:bowler-spin .7s linear infinite;flex-shrink:0;}
     #bowlerSpinner[hidden] {display:none;}
     #scoreDetailsScreen .title-actions {gap:4px;flex-shrink:0;}
     #scoreDetailsScreen .title-actions button {padding:6px 8px;min-width:0;}
@@ -220,7 +220,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v75</div>
+    <div class="version">b1v76</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -261,7 +261,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v75</strong></p>
+      <p>Application version: <strong>b1v76</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -277,7 +277,7 @@
         <button class="scores-return-button" id="returnToScoresButton" type="button">Scores</button>
       </div>
       <div class="status-note" id="orderSetupStatus">Checking team and team-member ordering…</div>
-      <button class="menu-button" id="homeButton" style="border:1px solid #b7cad9;margin-top:10px;">Return to Home</button>
+      <button class="menu-button" id="homeButton" style="border:1px solid #b7cad9;margin-top:10px;">Return to previous</button>
     </section>
     <section class="display-screen" id="lanesListScreen" aria-label="Lanes list">
       <div class="db-status" id="dbStatus">Opening BowlingDB…</div>
@@ -457,7 +457,7 @@
           <button type="button" data-pad-key="1">1</button><button type="button" data-pad-key="2">2</button><button type="button" data-pad-key="3">3</button><button type="button" data-pad-key="X">X</button>
           <button type="button" data-pad-key="4">4</button><button type="button" data-pad-key="5">5</button><button type="button" data-pad-key="6">6</button><button type="button" data-pad-key="/">/</button>
           <button type="button" data-pad-key="7">7</button><button type="button" data-pad-key="8">8</button><button type="button" data-pad-key="9">9</button><button type="button" data-pad-key="-">-</button>
-          <button type="button" data-pad-key="BACK" class="key-action">⌫</button><button type="button" data-pad-key="NEXT" class="key-action">Next</button><button type="button" data-pad-key="CLEAR" class="key-action">Clear</button>
+          <button type="button" data-pad-key="BACK" class="key-action">⌫</button><button type="button" data-pad-key="NEXT" class="key-action">Next</button><button type="button" data-pad-key="PREV" class="key-action">Prev</button><button type="button" data-pad-key="CLEAR" class="key-action">Clear</button>
         </div>
       </div>
       <p class="list-note">Enter pin symbols in the upper boxes (1–9, /, X, or -). Enter the frame score manually in the lower boxes. Entries are saved automatically on this device.</p>
@@ -470,7 +470,7 @@
       <div class="app-message-actions" id="appMessageActions"><button class="action-button primary" id="appMessageOk" type="button">OK</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v75</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v76</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -595,7 +595,12 @@
       setBowlersActive(false); setLeaguesActive(false); setTeamsActive(false); setTeamMembersActive(false);
       setMatchesActive(false); closeMenu();
     }
+    let settingsPrevious = null;
     async function showSettings() {
+      if(settingsPanel.style.display==='block') return;
+      const visible=[...document.querySelectorAll('#displayArea > *')].find(el=>getComputedStyle(el).display!=='none');
+      settingsPrevious={element:visible,display:visible?.style.display || '',entity:currentEntity,active:[lanesButton,bowlersButton,leaguesButton,teamsButton,teamMembersButton,matchesButton].map(b=>b.classList.contains('active')),focus:document.activeElement,frame:activeDetailsInput?.dataset.frameRoll,ball:activeDetailsInput?.dataset.rollIndex};
+      if(currentEntity==='ScoreDetails' && visible===scoreDetailsScreen) persistFrameDetailsFromScreen();
       settingsReturnToScores = currentEntity === 'Scores' && !!activeScoreMatch;
       if (settingsReturnToScores) preserveScoreDraft();
       hideScreens();
@@ -1483,7 +1488,7 @@
     }
     function refreshDetailsControls() {
       const c=activeDetailsInput ? rollContext(activeDetailsInput) : null;
-      document.querySelectorAll('[data-pad-key]').forEach(b=>{b.disabled=!!bowlerAdvanceTimer || !c || (!['NEXT','CLEAR','BACK'].includes(b.dataset.padKey) && !c.keys.includes(b.dataset.padKey));});
+      document.querySelectorAll('[data-pad-key]').forEach(b=>{b.disabled=!!bowlerAdvanceTimer || !c || (!['NEXT','PREV','CLEAR','BACK'].includes(b.dataset.padKey) && !c.keys.includes(b.dataset.padKey));});
       document.querySelectorAll('[name="detailsMark"]').forEach(r=>{
         const pin=['seven-pin','ten-pin'].includes(r.value);
         r.disabled=!!bowlerAdvanceTimer || !c || !c.keys.length || (c.frame!==10 && c.index!==0) || (pin && !c.keys.includes('9')) || (r.value==='stacked-wood' && !c.keys.includes('8'));
@@ -1731,7 +1736,7 @@
       bowlerAdvanceTimer=setTimeout(()=>{
         cancelBowlerAdvance();
         if(currentEntity=== "ScoreDetails" && token===detailsRenderToken) openBowlerFrameDetails(next);
-      },2000);
+      },3000);
       refreshDetailsControls();
       return true;
     }
@@ -1746,6 +1751,11 @@
     }
     document.getElementById("nextDetailsBowler").addEventListener("click",()=>manualBowlerStep(1));
     document.getElementById("prevDetailsBowler").addEventListener("click",()=>manualBowlerStep(-1));
+    function blindReplication(rolls) {
+      const [a,b] = rolls;
+      if (!a || (a !== 'X' && !b)) return null;
+      return Array.from({length:9}, (_,i) => ({frame:i+2, rolls:a==='X' ? (i===8?['X','','']:['X','']) : [a,b,...(i===8 && b==='/'?['']:[])]}));
+    }
     function enterDetailsKey(key) {
       if (detailsLoading || bowlerAdvanceTimer) return;
       const list = detailsInputsInEntryOrder();
@@ -1753,6 +1763,7 @@
       const input = activeDetailsInput;
       if (!input) return;
       if (key === 'NEXT') { advanceDetailsInput(); return; }
+      if (key === 'PREV') { const prev=list.slice(0,list.indexOf(input)).reverse().find(el=>rollContext(el).keys.length); if(prev) selectDetailsInput(prev); return; }
       if (key === 'CLEAR') { input.value=''; calculateFrameScores(); persistFrameDetailsFromScreen(); refreshDetailsControls(); return; }
       if (key === 'BACK') {
         input.value = input.value.slice(0,-1);
@@ -1774,6 +1785,11 @@
         for(let i=1;i<frameCells.length;i++) {
           const v=frameCells[i].value;
           if(v && !legalRollKeys(frame,i,frameCells.map(el=>el.value)).includes(v)) frameCells[i].value='';
+        }
+        if (frame===1 && !wasComplete && savedBlindMap[String(scoreDetailsBowler.BowlerId)]==='B' && frameComplete(frame,frameCells.map(el=>el.value)) && !list.some(el=>Number(el.dataset.frameRoll)>1 && el.value)) {
+          for(const entry of blindReplication(frameCells.map(el=>el.value)) || []) {
+            list.filter(el=>Number(el.dataset.frameRoll)===entry.frame).forEach((el,i)=>{el.value=entry.rolls[i]||'';});
+          }
         }
         calculateFrameScores(); persistFrameDetailsFromScreen();
         if (!wasComplete && frameComplete(frame, frameCells.map(el=>el.value)) && (scoreFillMode==='playing' || frame===10) && rotateBowler(frame)) return;
@@ -1931,7 +1947,18 @@
       applyScoreTabIndexOrder();
     }));
     settingsButton.addEventListener('click', showSettings);
-    document.getElementById('homeButton').addEventListener('click', showHome);
+    document.getElementById('homeButton').addEventListener('click', () => {
+      const prev=settingsPrevious; settingsPrevious=null;
+      if(!prev?.element) {showHome();return;}
+      hideScreens(); currentEntity=prev.entity; prev.element.style.display=prev.display || 'block';
+      [setLanesActive,setBowlersActive,setLeaguesActive,setTeamsActive,setTeamMembersActive,setMatchesActive].forEach((fn,i)=>fn(prev.active[i]));
+      if(prev.element===scoreDetailsScreen) {
+        document.body.classList.add('details-open');
+        if(detailsLoading) renderFrameDetails(Number(prev.frame)||null);
+        else {selectDetailsInput(detailsInputsInEntryOrder().find(el=>el.dataset.frameRoll===prev.frame && el.dataset.rollIndex===prev.ball)||nextActiveDetailsInput());refreshDetailsControls();}
+      } else if(prev.element===scoresScreen) {applyScoreTabIndexOrder();restoreScoresEntryFocus();}
+      else if(prev.focus?.isConnected && prev.element.contains(prev.focus)) prev.focus.focus();
+    });
     document.getElementById('returnToScoresButton').addEventListener('click', () => {
       if (!settingsReturnToScores || !activeScoreMatch) return;
       hideScreens();
@@ -1987,7 +2014,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v75', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v76', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);

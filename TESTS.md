@@ -1,0 +1,12 @@
+# Regression checklist
+- Install/update PWA; confirm banner, cache, data persistence after restart.
+- CRUD all management tables; verify validation, order, filters and match deletion cascades.
+- Export/import nine tables; reject malformed backups without losing records; import older backup.
+- Score entry: averages, blind flags, draft recovery, focus, both tab orders.
+- Details: perfect game, all spares, open frames, tenth bonus, legal keypad, mark persistence, game selection, scroll and key feedback.
+- Rotation: four eligible bowlers, wrap, exclude blind/opposition, both modes; verify 3-second spinner and cancellation.
+- Keypad Prev: previous legal throw, cross frame boundary, skip unused strike second throw, no deletion.
+- Blind: first frame 7/2, 9/spare, strike; verify replication, tenth bonus editable, no overwrite of existing later frames, edit copied throws and reopen.
+- Settings return: home, lists, forms, Scores, Details and Stats; preserve entered values and selection.
+- Stats totals and exact streaks, marks, Rick/Don comparisons.
+- Android device: numeric keyboard, wake lock, installed PWA layout and spinner placement.
