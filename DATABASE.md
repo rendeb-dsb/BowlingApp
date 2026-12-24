@@ -1,6 +1,6 @@
-# BowlingDB — b1v76
+# BowlingDB — b1v77
 
-SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include nine tables. Local drafts are recovery copies, not database exports. No schema changes in b1v76.
+SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include ten tables. Local drafts are recovery copies, not database exports. b1v77 adds only PracticePlayOrder using CREATE TABLE IF NOT EXISTS; existing database file, OPFS VFS name, and other tables are unchanged.
 
 ```sql
 CREATE TABLE IF NOT EXISTS Lanes (
@@ -94,7 +94,14 @@ CREATE TABLE IF NOT EXISTS ThrowMarks (
     BallNumber INTEGER NOT NULL CHECK(BallNumber BETWEEN 1 AND 2 OR (FrameNumber=10 AND BallNumber=3)),
     Mark TEXT NOT NULL CHECK(Mark IN ('split','wide-split','seven-pin','ten-pin','stacked-wood')),
     PRIMARY KEY(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber)
-  )
+  );
+CREATE TABLE IF NOT EXISTS PracticePlayOrder (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    BowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    PlayOrder INTEGER NOT NULL CHECK(typeof(PlayOrder)='integer' AND PlayOrder BETWEEN 1 AND 9),
+    PRIMARY KEY(MatchId,BowlerId),
+    UNIQUE(MatchId,PlayOrder)
+  );
 ```
 
 ## Legacy migrations
@@ -107,3 +114,10 @@ CREATE TABLE IF NOT EXISTS ThrowMarks (
 - if (!teamColumns.includes('Order')) db.exec(`ALTER TABLE Teams ADD COLUMN "Order" INTEGER CHECK("Order" IS NULL OR (typeof("Order")='integer' AND "Order">0))`);
 - if (!teamMemberColumns.includes('Order')) db.exec(`ALTER TABLE TeamMembers ADD COLUMN "Order" INTEGER CHECK("Order" IS NULL OR (typeof("Order")='integer' AND "Order">0))`);
 - db.exec("ALTER TABLE Teams ADD COLUMN TeamType TEXT NOT NULL DEFAULT 'M' CHECK(TeamType IN ('P', 'M'))");
+
+
+## PracticePlayOrder
+- Stores one order per bowler and Practice session. A separate session has its own ordering; all games within that session share it.
+- Worker validates that the session is Practice and the submitted rows exactly cover its distinct active roster, using consecutive positions from 1 through the number of bowlers (at most 9). Replaces only that session's order rows inside a transaction.
+- Session deletion cascades to order records. Conversion to Match clears only that session's practice order. Existing sessions without an order use their current roster order.
+- Import inserts the new table last, deletes it first, and validates foreign keys. Legacy backups missing PracticePlayOrder and/or ThrowMarks receive empty versions of those tables; no existing database records are cleared by upgrading, as opposed to an explicitly authorized replacement import.

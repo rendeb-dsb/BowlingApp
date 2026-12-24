@@ -1,4 +1,4 @@
-# Bowling requirements — b1v76
+# Bowling requirements — b1v77
 Initial consolidated baseline from b1v75 source and available conversation; not a complete reconstruction of all historical requirements.
 - Android-first PWA, GitHub Pages, version banner and cache version increment each release. SQLite WASM/OPFS local database; preserve data on upgrade. No cross-device sync.
 - Main menu: Actions, Lanes, Bowlers, Leagues, Teams, Team Members, Matches, Stats (last). Custom Bowling dialog. Home graphic and settings gear.
@@ -10,4 +10,6 @@ Initial consolidated baseline from b1v75 source and available conversation; not 
 - Throw marks: split red, wide split green, stacked wood yellow oval (8), seven/ten pin red dot left/right of 9. Toggle marks; restrict qualifiers by legal throw. Persist marks in SQLite and JSON backups.
 - Stats: Orioles strike/spare/conversion totals, exact-length strike streaks, mark counts by game/all games, Rick vs Don scratch wins/ties excluding blind.
 - Settings Return to previous restores originating screen and available focus. Keep screen awake while visible, subject to OS support.
-- JSON export/import all nine tables, transactional replacement and legacy compatibility. No schema change in b1v76.
+- JSON export/import all ten tables, transactional replacement and compatibility with eight- and nine-table backups.
+- Cache isolation: use an app-specific namespace plus the exact registration scope. Cache only the allowlisted Bowling app files; never look up or delete cache entries owned by another PWA. Leave legacy unscoped caches alone. Explicit relative directory registration, updateViaCache none; reload precache and network-first no-store fetch. Missing optional artwork/icon does not block install. No forced reload during data entry; keep database and local settings intact.
+- Practice Play Order: when Settings is opened from an active Practice Scores or Details page, show a pink panel between Fill scores and Next-button order. Each roster member has a single-digit position, defaulting to current roster order if unset. Save requires a complete unique 1..N ordering (N <= 9). Save per MatchId + BowlerId in BowlingDB; restore saved order when reopening practice; new roster members follow stored members in usual order until resaved. Match mode remains unchanged. Both playing and picture-filling Details modes use this order; blind bowlers retain their prior rotation exclusion, while manual score editing remains available. Keep scores/blind flags attached to the same bowler when rearranging rows.

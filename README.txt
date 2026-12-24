@@ -1,3 +1,23 @@
+Bowling PWA — Build 1 Version 77 (b1v77)
+
+CURRENT BUILD
+- Based on b1v76. Includes Usage b1v24-style app-and-scope cache isolation.
+- Service worker explicitly registers with scope "./" and updateViaCache="none".
+- Core app files are reloaded during installation; missing artwork or icons do not block activation.
+- Only the exact Bowling app files are intercepted and read from the Bowling cache. Old caches in this exact scoped namespace may be removed; unscoped legacy caches and sibling PWA caches are deliberately left alone.
+- Network-first, no-store requests and a scoped offline fallback. Redirected responses are never cached. No forced reload during active scoring.
+- Practice Play Order: from Scores or Details for a Practice session, open Settings and set the pink panel's single-digit positions, then Save. Unique consecutive order 1..N (up to nine participants). The selected order is stored by session and bowler, controls the Scores and Details roster, and is included in JSON backups; the regular Match roster is unchanged. Blind bowlers retain the existing rotation exclusion. No session selected or regular Match: panel hidden.
+- Adds PracticePlayOrder to the existing database. No existing table, database file, OPFS pool, or localStorage key is renamed or cleared.
+- JSON exports include ten tables; previous eight- and nine-table backups are compatible.
+
+INSTALL/UPDATE
+1. Export a safety backup from the current Bowling app if desired.
+2. Extract this ZIP and upload/replace its contents in the SAME GitHub Pages Bowling directory.
+3. After GitHub Pages publishes, close and reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v77. If needed, open the existing URL with ?test=77 and refresh once.
+4. Do not clear cookies, browser storage, or site data. External SQLite WASM remains a network dependency if not already available in the browser.
+5. See TESTS.md for device verification and TEST-RESULTS.md for actual automated results.
+
+HISTORICAL NOTES (superseded by current build notes where they differ)
 Bowling PWA b1v76
 - Implements complete JSON database Export and Import for all eight BowlingDB tables, including ScoreFrameDetails.
 - Export downloads a timestamped BowlingDB JSON backup and reports record counts for each table.

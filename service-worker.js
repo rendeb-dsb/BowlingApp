@@ -1,26 +1,44 @@
-const CACHE_NAME = 'bowling-b1v76';
-const APP_FILES = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icons/bowling.svg',
-  './images/bowling-home.png',
-  './sqlite-worker.js?v=b1v76'
-];
+'use strict';
+
+// CacheStorage is shared by all GitHub Pages apps on this origin.
+// Ownership includes both the application name and the exact registration directory.
+const SCOPE = new URL(self.registration.scope);
+const PREFIX = 'bowling-pwa:' + encodeURIComponent(SCOPE.href) + ':';
+const CACHE = PREFIX + 'b1v77';
+const CORE = ['./', './index.html', './manifest.webmanifest', './sqlite-worker.js']
+  .map(path => new URL(path, SCOPE).href);
+const OPTIONAL = ['./icons/bowling.svg', './images/bowling-home.png']
+  .map(path => new URL(path, SCOPE).href);
+const OWN_FILES = new Set([...CORE, ...OPTIONAL]);
+
+function ownedCache(name) {
+  return name.startsWith(PREFIX) && /^b1v[0-9]+$/.test(name.slice(PREFIX.length));
+}
+
+function ownFile(url) {
+  const canonical = new URL(url);
+  canonical.search = '';
+  canonical.hash = '';
+  return OWN_FILES.has(canonical.href) ? canonical.href : null;
+}
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_FILES))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const fresh = url => new Request(url, {cache: 'reload', redirect: 'error'});
+    await cache.addAll(CORE.map(fresh));
+    // Missing artwork/icons must not prevent installation or activation.
+    await Promise.allSettled(OPTIONAL.map(url => cache.add(fresh(url))));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith('bowling-') && key !== CACHE_NAME)
-      .map(key => caches.delete(key)));
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => ownedCache(name) && name !== CACHE)
+      .map(name => caches.delete(name)));
+    // Leave unscoped legacy caches and every other application's cache alone.
     await self.clients.claim();
   })());
 });
@@ -28,57 +46,23 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Always check the network first for page navigations so the normal GitHub
-  // Pages link gets the newest app. Fall back to the cached page offline.
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const freshRequest = new Request(request, { cache: 'no-store' });
-        const response = await fetch(freshRequest);
-        if (response && response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put('./index.html', response.clone());
-        }
-        return response;
-      } catch (_) {
-        return (await caches.match('./index.html')) || (await caches.match('./'));
-      }
-    })());
-    return;
-  }
-
-  // Don't cache the service worker script itself; registration updates it
-  // independently. Use network-first for HTML and versioned worker scripts.
-  if (url.pathname.endsWith('/service-worker.js') ||
-      url.pathname.endsWith('/index.html') ||
-      url.pathname.endsWith('/sqlite-worker.js')) {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(new Request(request, { cache: 'no-store' }));
-        if (response && response.ok && !url.pathname.endsWith('/service-worker.js')) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(request, response.clone());
-        }
-        return response;
-      } catch (_) {
-        return await caches.match(request) || await caches.match('./index.html');
-      }
-    })());
-    return;
-  }
-
-  // Cache-first for stable static assets, with a network fallback.
+  const key = ownFile(request.url);
+  // Do not intercept sibling applications, unknown paths (including nested apps),
+  // third-party SQLite dependencies, or the service worker script itself.
+  if (!key) return;
   event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    const response = await fetch(request);
-    if (response && response.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      await cache.put(request, response.clone());
+    const cache = await caches.open(CACHE);
+    let response;
+    try {
+      response = await fetch(request, {cache: 'no-store'});
+    } catch (error) {
+      // Look up only our own exact asset. Never return HTML for a missing script.
+      const cached = await cache.match(key);
+      if (cached) return cached;
+      throw error;
+    }
+    if (response.ok && !response.redirected && response.url && ownFile(response.url) === key) {
+      try { await cache.put(key, response.clone()); } catch (_) { /* use the network response */ }
     }
     return response;
   })());

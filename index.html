@@ -133,6 +133,13 @@
     .score-grid th.score-blind-cell { text-align:center !important; }
     .score-blind-checkbox { display:block; width:14px; height:14px; max-width:14px; margin:0 auto; vertical-align:middle; accent-color:var(--navy); }
     .score-entry { width: 49px; max-width: 100%; box-sizing: border-box; min-height: 36px; padding: 4px; font-size: 16px; }
+    .practice-order-panel { background:#f9dbe7; border:1px solid #222; border-radius:6px; padding:10px; margin:8px 0; }
+    .practice-order-panel[hidden] { display:none; }
+    .practice-order-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .practice-order-rows { display:grid; gap:6px; margin:8px 0; }
+    .practice-order-rows label { display:flex; align-items:center; gap:10px; }
+    .practice-order-rows input { width:34px; height:32px; padding:3px; box-sizing:border-box; font-size:16px; text-align:center; }
+    .practice-order-status { font-size:13px; color:#542132; margin:5px 0 0; }
     .score-tab-options { display:flex; flex-direction:column; gap:10px; margin:12px 0 18px; }
     .score-tab-options label { display:flex; align-items:flex-start; gap:10px; line-height:1.4; cursor:pointer; }
     .score-tab-options input[type="radio"] { margin:3px 0 0; width:18px; height:18px; flex:0 0 auto; accent-color:var(--navy); }
@@ -220,7 +227,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v76</div>
+    <div class="version">b1v77</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -261,10 +268,15 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v76</strong></p>
+      <p>Application version: <strong>b1v77</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
+      </div>
+      <div class="practice-order-panel" id="practiceOrderPanel" hidden>
+        <div class="practice-order-heading"><strong>Play Order</strong><button class="action-button" id="savePracticeOrderButton" type="button">Save</button></div>
+        <div id="practiceOrderRows" class="practice-order-rows"></div>
+        <p id="practiceOrderStatus" class="practice-order-status" role="status"></p>
       </div>
       <div class="score-order-panel" id="scoreOrderPanel">
         <div class="score-order-panel-main">
@@ -470,7 +482,7 @@
       <div class="app-message-actions" id="appMessageActions"><button class="action-button primary" id="appMessageOk" type="button">OK</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v76</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v77</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -601,8 +613,9 @@
       const visible=[...document.querySelectorAll('#displayArea > *')].find(el=>getComputedStyle(el).display!=='none');
       settingsPrevious={element:visible,display:visible?.style.display || '',entity:currentEntity,active:[lanesButton,bowlersButton,leaguesButton,teamsButton,teamMembersButton,matchesButton].map(b=>b.classList.contains('active')),focus:document.activeElement,frame:activeDetailsInput?.dataset.frameRoll,ball:activeDetailsInput?.dataset.rollIndex};
       if(currentEntity==='ScoreDetails' && visible===scoreDetailsScreen) persistFrameDetailsFromScreen();
-      settingsReturnToScores = currentEntity === 'Scores' && !!activeScoreMatch;
+      settingsReturnToScores = visible === scoresScreen && !!activeScoreMatch;
       if (settingsReturnToScores) preserveScoreDraft();
+      renderPracticeOrderSettings(visible === scoresScreen || visible === scoreDetailsScreen);
       hideScreens();
       settingsPanel.style.display = 'block';
       document.getElementById('returnToScoresButton').style.display = '';
@@ -1282,6 +1295,78 @@
     let persistedBlindMap = {};
     let scoreDraftKey = '';
     let scoreBusy = false;
+    // Persist order by session, independent of the team's usual roster order.
+    function applyPracticePlayOrder(bowlers, savedRows) {
+      const unique = [...bowlers.filter((b,i) => bowlers.findIndex(x => Number(x.BowlerId) === Number(b.BowlerId)) === i)];
+      const positions = new Map(savedRows.map(r => [Number(r.BowlerId), Number(r.PlayOrder)]));
+      return unique.sort((a,b) => (positions.get(Number(a.BowlerId)) ?? Number.MAX_SAFE_INTEGER) -
+        (positions.get(Number(b.BowlerId)) ?? Number.MAX_SAFE_INTEGER));
+    }
+    let practiceOrderSaving = false;
+    function renderPracticeOrderSettings(fromScorePage) {
+      const panel = document.getElementById('practiceOrderPanel');
+      const list = document.getElementById('practiceOrderRows');
+      const save = document.getElementById('savePracticeOrderButton');
+      const status = document.getElementById('practiceOrderStatus');
+      panel.hidden = !(fromScorePage && activeScoreMatch && activeScoreMatchType === 'P');
+      if (panel.hidden) return;
+      list.innerHTML = scoreBowlers.map((b,i) => `<label><input type="text" inputmode="numeric" pattern="[1-9]" maxlength="1" aria-label="Play order for ${escapeHtml(b.FullName)}" data-practice-bowler="${Number(b.BowlerId)}" value="${i+1 <= 9 ? i+1 : ''}"><span>${escapeHtml(b.FullName)}</span></label>`).join('');
+      save.disabled = practiceOrderSaving || scoreBowlers.length > 9;
+      list.querySelectorAll('input').forEach(el => {
+        el.disabled = scoreBowlers.length > 9;
+        el.addEventListener('input', () => {
+          el.value = el.value.replace(/[^1-9]/g, '').slice(0,1);
+          status.textContent = 'Press Save to apply the new order.';
+        });
+      });
+      status.textContent = scoreBowlers.length > 9 ? 'Single-digit play order supports up to nine bowlers. The current roster order is retained.' : 'Enter a unique position from 1 to ' + scoreBowlers.length + '.';
+    }
+    document.getElementById('savePracticeOrderButton').addEventListener('click', async () => {
+      if (practiceOrderSaving || activeScoreMatchType !== 'P' || document.getElementById('practiceOrderPanel').hidden) return;
+      const matchId = activeScoreMatch;
+      const entries = [...document.querySelectorAll('#practiceOrderRows input')].map(el => ({
+        BowlerId: Number(el.dataset.practiceBowler), PlayOrder: Number(el.value)
+      }));
+      const status = document.getElementById('practiceOrderStatus');
+      const save = document.getElementById('savePracticeOrderButton');
+      if (entries.length !== scoreBowlers.length || entries.length > 9 ||
+          entries.some(e => !Number.isInteger(e.PlayOrder) || e.PlayOrder < 1 || e.PlayOrder > entries.length) ||
+          new Set(entries.map(e=>e.PlayOrder)).size !== entries.length) {
+        status.textContent = 'Use each number from 1 to ' + entries.length + ' exactly once.';
+        return;
+      }
+      practiceOrderSaving = true;
+      save.disabled = true;
+      const returnButtons = [document.getElementById('homeButton'), document.getElementById('returnToScoresButton')];
+      const priorDisabled = returnButtons.map(b=>b.disabled);
+      returnButtons.forEach(b=>b.disabled=true);
+      try {
+        await dbCall('savePracticePlayOrder', {MatchId:matchId, Entries:entries});
+        if (matchId !== activeScoreMatch) return;
+        // Move existing rows instead of rebuilding them: unsaved scores, blind flags,
+        // focus identity and the Details buttons stay attached to their bowlers.
+        scoreBowlers = applyPracticePlayOrder(scoreBowlers, entries);
+        const tbody = document.querySelector('#scoresTableWrap tbody');
+        const actions = document.querySelector('#scoresTableWrap .score-details-actions');
+        for (const bowler of scoreBowlers) {
+          const id = Number(bowler.BowlerId);
+          const row = tbody?.querySelector(`input[data-blind-bowler="${id}"]`)?.closest('tr');
+          const action = actions?.querySelector(`button[data-details-bowler="${id}"]`)?.closest('.score-details-action-row');
+          if (row) tbody.appendChild(row);
+          if (action) actions.appendChild(action);
+        }
+        applyScoreTabIndexOrder();
+        preserveScoreDraft();
+        renderPracticeOrderSettings(true);
+        status.textContent = 'Play order saved for this practice session.';
+      } catch (error) {
+        status.textContent = 'Unable to save play order: ' + error.message;
+      } finally {
+        practiceOrderSaving = false;
+        save.disabled = scoreBowlers.length > 9;
+        returnButtons.forEach((b,i)=>b.disabled=priorDisabled[i]);
+      }
+    });
     function scoreDraftData() {
       const values = {};
       const blind = {};
@@ -1724,7 +1809,7 @@
     }
     function rotationRoster() {
       const eligible = new Set(['paula bedner','don bedner','linda lester','rick lester']);
-      return scoreBowlers.filter(b => eligible.has(String(b.FullName).trim().replace(/\s+/g,' ').toLowerCase()) && savedBlindMap[String(b.BowlerId)] !== 'B');
+      return scoreBowlers.filter(b => (activeScoreMatchType === 'P' || eligible.has(String(b.FullName).trim().replace(/\s+/g,' ').toLowerCase())) && savedBlindMap[String(b.BowlerId)] !== 'B');
     }
     function rotateBowler(frame) {
       const roster=rotationRoster();
@@ -1735,7 +1820,11 @@
       document.getElementById("bowlerSpinner").hidden=false;
       bowlerAdvanceTimer=setTimeout(()=>{
         cancelBowlerAdvance();
-        if(currentEntity=== "ScoreDetails" && token===detailsRenderToken) openBowlerFrameDetails(next);
+        if(currentEntity=== "ScoreDetails" && token===detailsRenderToken) {
+          const requestedFrame = activeScoreMatchType==='P' && scoreFillMode==='playing'
+            ? (i===roster.length-1 ? Math.min(frame+1,10) : frame) : null;
+          openBowlerFrameDetails(next, requestedFrame);
+        }
       },3000);
       refreshDetailsControls();
       return true;
@@ -1858,7 +1947,9 @@
         if (activeScoreMatchType === 'P' && distinctBowlerCount === 0) {
           return showAppMessage('This Practice session has no active bowlers assigned through Team Members. Assign at least one active bowler to either team before entering scores.');
         }
-        scoreBowlers = bowlers;
+        scoreBowlers = activeScoreMatchType === 'P'
+          ? applyPracticePlayOrder(bowlers, await dbCall('getPracticePlayOrder', {MatchId:matchId}))
+          : bowlers;
         const records = await dbCall('listScores', { MatchId: matchId });
         savedScoreMap = {};
         savedBlindMap = {};
@@ -1966,6 +2057,9 @@
       currentEntity = 'Scores';
       setLanesActive(false); setBowlersActive(false); setLeaguesActive(false); setTeamsActive(false); setTeamMembersActive(false); setMatchesActive(true); closeMenu();
       settingsReturnToScores = false;
+      const draft = scoreDraftData();
+      savedScoreMap = {...savedScoreMap,...draft.values};
+      savedBlindMap = {...savedBlindMap,...draft.blind};
       renderScoreGrid(1);
     });
     lanesButton.addEventListener('click', showLanesList);
@@ -2014,7 +2108,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v76', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v77', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);
@@ -2354,7 +2448,9 @@
     })();
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
+      navigator.serviceWorker.register('./service-worker.js', {scope:'./', updateViaCache:'none'})
+        .then(registration => registration.update())
+        .catch(error => console.warn('Bowling service worker update failed:', error.message));
     }
 
     let wakeLock = null, wakePending = false;

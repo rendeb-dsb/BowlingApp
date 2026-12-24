@@ -109,6 +109,13 @@ async function initializeOnce() {
     Mark TEXT NOT NULL CHECK(Mark IN ('split','wide-split','seven-pin','ten-pin','stacked-wood')),
     PRIMARY KEY(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber)
   )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS PracticePlayOrder (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    BowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    PlayOrder INTEGER NOT NULL CHECK(typeof(PlayOrder)='integer' AND PlayOrder BETWEEN 1 AND 9),
+    PRIMARY KEY(MatchId,BowlerId),
+    UNIQUE(MatchId,PlayOrder)
+  )`);
   // Upgrade existing b1v20 databases without removing saved league records.
   const leagueColumns = rows('PRAGMA table_info(Leagues)').map(column => column.name);
   if (!leagueColumns.includes('EndDate')) {
@@ -169,18 +176,22 @@ self.onmessage = async event => {
     } else if (!db) {
       throw new Error('The BowlingDB database is not initialized.');
     } else if (type === 'exportDatabase') {
-      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks'];
+      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
       const tables = tableNames.map(name => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v76', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v77', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
-      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks'];
+      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
       if (!backup || backup.format !== 'BowlingDB-JSON' || !Array.isArray(backup.tables)) throw new Error('The file is not a recognized BowlingDB export.');
       const supplied = new Map(backup.tables.map(table => [table && table.name, table]));
-      if (!supplied.has('ThrowMarks') && supplied.size === expectedNames.length-1) supplied.set('ThrowMarks',{name:'ThrowMarks',columns:rows('PRAGMA table_info(ThrowMarks)').map(c=>c.name),rows:[]});
+      if (supplied.size !== backup.tables.length) throw new Error('The backup contains duplicate table names.');
+      // Previous versions omitted one or both of these tables.
+      for (const name of ['ThrowMarks','PracticePlayOrder']) {
+        if (!supplied.has(name)) supplied.set(name,{name,columns:rows(`PRAGMA table_info(${name})`).map(c=>c.name),rows:[]});
+      }
       if (supplied.size !== expectedNames.length || expectedNames.some(name => !supplied.has(name))) throw new Error('The backup must contain all required BowlingDB tables. No data was changed.');
       for (const name of expectedNames) {
         const table = supplied.get(name);
@@ -191,8 +202,8 @@ self.onmessage = async event => {
           if (!record || typeof record !== 'object' || Array.isArray(record) || Object.keys(record).length !== currentColumns.length || currentColumns.some(column => !Object.prototype.hasOwnProperty.call(record, column))) throw new Error(`A record in ${name} has missing or unexpected fields.`);
         }
       }
-      const deleteOrder = ['ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
-      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks'];
+      const deleteOrder = ['PracticePlayOrder','ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
+      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
       let recordCount = 0;
       db.exec('PRAGMA foreign_keys = OFF');
       try {
@@ -211,6 +222,7 @@ self.onmessage = async event => {
               }
             }
           }
+          if (rows("SELECT P.MatchId FROM PracticePlayOrder P JOIN Matches M ON M.MatchId=P.MatchId WHERE M.MatchType<>'P'").length) throw new Error('Practice play order may only reference Practice sessions.');
           const violations = rows('PRAGMA foreign_key_check');
           if (violations.length) throw new Error(`The backup contains ${violations.length} invalid foreign-key relationship(s).`);
           db.exec('COMMIT');
@@ -353,9 +365,16 @@ self.onmessage = async event => {
     } else if (type === 'getMatchForChange') {
       self.postMessage({ id, ok: true, data: rows('SELECT MatchId, Location, LeagueId, Date, OurTeamId, OppoTeamId, MatchType, LanesUsed, Temp, Humidity FROM Matches WHERE MatchId=?', [requestPayload.MatchId])[0] || null });
     } else if (type === 'updateMatch') {
-      db.exec({ sql: 'UPDATE Matches SET Location=?, LeagueId=?, Date=?, OurTeamId=?, OppoTeamId=?, MatchType=?, LanesUsed=?, Temp=?, Humidity=? WHERE MatchId=?',
-        bind: [requestPayload.Location, requestPayload.LeagueId, requestPayload.Date, requestPayload.OurTeamId, requestPayload.OppoTeamId, requestPayload.MatchType, requestPayload.LanesUsed || null, requestPayload.Temp ?? null, requestPayload.Humidity ?? null, requestPayload.MatchId] });
-      self.postMessage({ id, ok: true, data: { MatchId: requestPayload.MatchId, changes: db.changes() } });
+      db.exec('BEGIN IMMEDIATE');
+      let changes;
+      try {
+        db.exec({ sql: 'UPDATE Matches SET Location=?, LeagueId=?, Date=?, OurTeamId=?, OppoTeamId=?, MatchType=?, LanesUsed=?, Temp=?, Humidity=? WHERE MatchId=?',
+          bind: [requestPayload.Location, requestPayload.LeagueId, requestPayload.Date, requestPayload.OurTeamId, requestPayload.OppoTeamId, requestPayload.MatchType, requestPayload.LanesUsed || null, requestPayload.Temp ?? null, requestPayload.Humidity ?? null, requestPayload.MatchId] });
+        changes=db.changes();
+        if (requestPayload.MatchType==='M') db.exec({sql:'DELETE FROM PracticePlayOrder WHERE MatchId=?',bind:[requestPayload.MatchId]});
+        db.exec('COMMIT');
+      } catch(error) {try {db.exec('ROLLBACK');} catch (_) {} throw error;}
+      self.postMessage({ id, ok: true, data: { MatchId: requestPayload.MatchId, changes } });
     } else if (type === 'getMatchForScores') {
       self.postMessage({ id, ok: true, data: rows('SELECT MatchId, Date, OurTeamId, OppoTeamId, MatchType FROM Matches WHERE MatchId=?', [requestPayload.MatchId])[0] || null });
     } else if (type === 'listMatchBowlers') {
@@ -363,6 +382,28 @@ self.onmessage = async event => {
         FROM TeamMembers JOIN Bowlers ON Bowlers.BowlerId=TeamMembers.BowlerId
         WHERE TeamMembers.TeamId IN (?, ?) AND Bowlers.Active=1
         ORDER BY CASE WHEN TeamMembers.TeamId=? THEN 0 ELSE 1 END, TeamMembers."Order" IS NULL, TeamMembers."Order", Bowlers.LastName COLLATE NOCASE, Bowlers.FirstName COLLATE NOCASE, Bowlers.BowlerId`, [requestPayload.OurTeamId, requestPayload.OppoTeamId, requestPayload.OurTeamId]) });
+    } else if (type === 'getPracticePlayOrder') {
+      self.postMessage({id,ok:true,data:rows(`SELECT P.BowlerId,P.PlayOrder FROM PracticePlayOrder P
+        JOIN Matches M ON M.MatchId=P.MatchId WHERE P.MatchId=? AND M.MatchType='P' ORDER BY P.PlayOrder`,[requestPayload.MatchId])});
+    } else if (type === 'savePracticePlayOrder') {
+      const matchId=Number(requestPayload.MatchId), entries=requestPayload.Entries;
+      if (!Number.isInteger(matchId) || matchId<1 || !Array.isArray(entries) || entries.length<1 || entries.length>9) throw new Error('Supply one to nine bowlers for a Practice session.');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const match=rows('SELECT MatchType,OurTeamId,OppoTeamId FROM Matches WHERE MatchId=?',[matchId])[0];
+        if (!match || match.MatchType!=='P') throw new Error('Play order only applies to Practice sessions.');
+        const roster = new Set(rows(`SELECT DISTINCT TM.BowlerId FROM TeamMembers TM JOIN Bowlers B ON B.BowlerId=TM.BowlerId
+          WHERE TM.TeamId IN (?,?) AND B.Active=1`,[match.OurTeamId,match.OppoTeamId]).map(r=>Number(r.BowlerId)));
+        if (roster.size!==entries.length ||
+          new Set(entries.map(e=>e.BowlerId)).size!==entries.length ||
+          new Set(entries.map(e=>e.PlayOrder)).size!==entries.length ||
+          entries.some(e=>!Number.isInteger(e.BowlerId) || !roster.has(e.BowlerId) || !Number.isInteger(e.PlayOrder) || e.PlayOrder<1 || e.PlayOrder>entries.length))
+          throw new Error('Play order must include every current bowler exactly once, using consecutive positions.');
+        db.exec({sql:'DELETE FROM PracticePlayOrder WHERE MatchId=?',bind:[matchId]});
+        for (const e of entries) db.exec({sql:'INSERT INTO PracticePlayOrder (MatchId,BowlerId,PlayOrder) VALUES (?,?,?)',bind:[matchId,e.BowlerId,e.PlayOrder]});
+        db.exec('COMMIT');
+      } catch (error) { try {db.exec('ROLLBACK');} catch (_) {} throw error; }
+      self.postMessage({id,ok:true,data:true});
     } else if (type === 'listScores') {
       self.postMessage({ id, ok: true, data: rows('SELECT ScoreId, MatchId, GameNbr, BowlerId, Score, Blind FROM Scores WHERE MatchId=? ORDER BY GameNbr, BowlerId', [requestPayload.MatchId]) });
     } else if (type === 'getThrowMarks') {
