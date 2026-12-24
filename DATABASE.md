@@ -1,4 +1,4 @@
-# BowlingDB — b1v79
+# BowlingDB — b1v81
 
 SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include twelve tables. Local drafts are recovery copies, not database exports. b1v78 adds MatchSubstitutes (BOW-001) and two partial unique indexes using IF NOT EXISTS; b1v79 adds PinDetails using an additive CREATE TABLE IF NOT EXISTS. Existing database file, OPFS VFS name, and prior tables are unchanged.
 
@@ -163,3 +163,9 @@ LocalStorage key `bowling-show-prior-game-scores` (1/0). Prior frame values orig
 - Save validates the mask against the legal rack derived from the existing roll card and recorded prior throw, upserts on the composite key, and returns the standard score symbol. Cancel does not invoke save. A manually changed/cleared roll invalidates incompatible pin records in that frame; earlier pin-position corrections that invalidate later pin records require confirmation.
 - Existing aggregate scores with no recorded exact pin positions are not retroactively inferred, except when all or none of the pins are known. On reopening an unsaved card after backup restore, known pin masks can restore blank roll symbols when the preceding rack can be determined; unresolved manually entered predecessor rolls still require entry. Existing local draft behavior remains in place until an overall score is saved.
 - Practice saves preserve and normalize ScoreFrameDetails, PinDetails and ThrowMarks using the same old-to-new game numbering. Explicit all-zero placeholder deletion for the current session discards that game's associated data. No changes to other sessions' pin history; regular Match saves don't move or delete pin records. Pin view preference: localStorage key bowling-pin-view, values 0/1/2.
+
+## b1v80 update
+No database schema, storage path or behavior changes from b1v79. Only the exported app-version metadata is incremented.
+
+## b1v81 update
+No schema or database behavior changes. The Pin Details indicator queries existing listPinDetails by match, game, bowler and matches frame/ball row presence (including PinsDownMask=0). Only app-version export metadata changes.

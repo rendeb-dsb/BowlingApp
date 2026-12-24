@@ -1,15 +1,13 @@
-# b1v79 build checks
+# b1v81 build checks
 
-Baseline: verified b1v78 archive. BOW-004, BOW-005, BOW-006.
+Baseline: verified b1v80 archive. BOW-008 saved-pin highlight. No database schema or scoring logic changes; SQLite worker differs only in export version metadata.
 
 ## Passed
-- Native Node syntax validation for inline JavaScript, SQLite worker as module, service worker and test script. HTML markup IDs checked separately from dynamic dialog templates.
-- 29 isolated service-worker/cache assertions covering app and scope ownership, optional 404, reload and no-store fetch, safe activation and fallback.
-- 77 direct new pin database assertions through the actual worker using real SQLite (Node adapter): pin mask storage and reopening, exact zero, legal rack/spare/strike/tenth rules, invalid input, unknown numeric predecessor, correction confirmation, manual reconciliation, per-bowler/game isolation, preserving substitute records, Practice normalization and legacy import.
-- Remaining worker regression assertions cover b1v78 migration, SQLite backups, invalid import rollback, substitute/score history, cascade and Practice order. Total worker/cache assertions: 201.
-- Prior UI logic and focus regression: 40 assertions; Pin Details interaction DOM adapter: 36 assertions covering rack layout, toggling, shared selection across views, view persistence, Done/Cancel, selected throw, disabled prior pins, return symbol, actual six image assets and replacement of backspace. Total combined: 277.
-- All six original 3D pin sprites visually checked as a contact sheet; correct standing and red states in three perspectives.
-- ZIP integrity checked after packaging.
+- Node syntax validation of inline JavaScript, SQLite worker as ES module, service worker and test script.
+- All 300 existing b1v80 regression assertions passed (31 cache, 172 actual SQLite worker, 97 UI/extraction/embedded graphics).
+- 16 additional saved-pin highlight assertions (actual indicator function executed using DOM/worker adapters): recorded zero, exact frame/ball identity, independent tenth bonus ball, deleted/missing rows, stale selection and card responses, clearing on load/no selection/hidden page, and integration hooks/CSS bright-yellow declaration.
+- Total: 316 automated assertions passed. Original six graphics remain byte-identical and embedded; no subfolder deployment changes.
+- ZIP integrity verified after packaging.
 
 ## Not executed
-- Full live Android browser/PWA, live WASM OPFS, actual phone layout, real browser touch and installed service-worker update. Chromium wrapper exists in workspace but its executable is absent; test suite uses actual SQLite and simulated DOM/cache. Follow TESTS.md to verify on the target phone. A production database was not used.
+- Actual phone rendering and live Android PWA update; SQLite WASM/OPFS in a live browser. Automated tests use real SQLite via a Node adapter and simulated DOM/cache. No production database was used.

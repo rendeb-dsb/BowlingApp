@@ -1,6 +1,13 @@
-Bowling PWA — Build 1 Version 79 (b1v79)
+Bowling PWA — Build 1 Version 81 (b1v81)
 
-CURRENT BUILD — based on b1v78
+CURRENT BUILD — based on b1v80
+BOW-008: On Details - bowler, the Pin Details keypad button is bright yellow when the selected throw has a saved PinDetails row, including a recorded zero mask; otherwise it has its default styling. The indicator follows throw selection, cleans up after changes, and ignores stale responses from a prior card or throw.
+
+RETAINED b1v80 FEATURE
+BOW-007: Embed all six original pin PNG graphics directly in index.html. No separate pin image uploads or image paths are needed. All scoring, database and view logic is unchanged.
+For an existing Bowling installation, only upload/replace the three root files index.html, sqlite-worker.js and service-worker.js for this update. Leave the existing home image, icon and manifest in place. Existing pin PNGs may be left in GitHub; they are no longer used.
+
+RETAINED b1v79 FEATURES
 BOW-004/005/006 Pin Details
 - Open a bowler Details card, select a legal throw, then tap the two-line Pin Details key in place of backspace. No automatic launch and no checkbox.
 - Switch views using the slider (Top-down, Elevated 3D, Lane view). Tap numbered pins to toggle white/red. Already-down pins are muted and locked. The selected view is remembered.
@@ -21,7 +28,7 @@ BOW-003 Details focus
 INSTALL/UPDATE
 1. Export a safety backup from the current Bowling app if desired.
 2. Extract this ZIP and upload/replace its contents in the SAME GitHub Pages Bowling directory. The tests folder is optional for deployment.
-3. After GitHub Pages publishes, close/reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v79. If needed, use ?test=79 once.
+3. After GitHub Pages publishes, close/reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v81. If needed, use ?test=81 once.
 4. Do not clear cookies, browser storage or site data. existing cache isolation rules remain in effect. The external SQLite WASM dependency may require an Internet connection.
 5. See TESTS.md and TEST-RESULTS.md for checks and remaining Android tests.
 
