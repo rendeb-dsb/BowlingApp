@@ -292,7 +292,7 @@ self.onmessage = async event => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v82', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v83', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
       const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
@@ -593,13 +593,25 @@ self.onmessage = async event => {
       if(invalid.length&&!p.AllowInvalidate) {
         self.postMessage({id,ok:true,data:{NeedsConfirmation:true,InvalidBalls:invalid}});return;
       }
+      let scoreSaved=false;
       db.exec('BEGIN IMMEDIATE');
       try {
         deletePinRecords(ids,invalid);
         db.exec({sql:'INSERT INTO PinDetails VALUES (?,?,?,?,?,?) ON CONFLICT(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber) DO UPDATE SET PinsDownMask=excluded.PinsDownMask',bind:[...ids,ball,mask]});
+        // Optional station card shares the same transaction and exact actual-bowler key.
+        if(p.Details){
+          const card=p.Details;
+          if(card.rolls?.[ids[3]]?.[ball-1]!==symbol)throw new Error('Pin symbol does not match the scorecard.');
+          const row=rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND BowlerId=? AND GameNbr=?',ids.slice(0,3))[0];
+          if(row){
+            writeFrameRows(row.ScoreId,card);
+            if(card.total!==''&&/^\d{1,3}$/.test(String(card.total))&&Number(card.total)<=300)db.exec({sql:'UPDATE Scores SET Score=? WHERE ScoreId=?',bind:[Number(card.total),row.ScoreId]});
+            scoreSaved=true;
+          }
+        }
         db.exec('COMMIT');
       } catch(e){try{db.exec('ROLLBACK');}catch(_){}throw e;}
-      self.postMessage({id,ok:true,data:{Symbol:symbol,Removed:invalid.length}});
+      self.postMessage({id,ok:true,data:{Symbol:symbol,Removed:invalid.length,ScoreSaved:scoreSaved}});
     } else if (type === 'syncPinDetails') {
       const p=requestPayload;
       let removed=0;
