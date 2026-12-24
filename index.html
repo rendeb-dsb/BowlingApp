@@ -182,7 +182,10 @@
     .frame-rolls input:last-child { margin-right:0; }
     .frame-score { background:#102f49; color:#fff; height:48px; }
     .frame-score input { width:100%; max-width:54px; box-sizing:border-box; text-align:center; padding:3px 1px; min-height:30px; font-size:16px; }
-    #scoreDetailsTableWrap input.details-active-input { outline:3px solid #0b6388; background:#e5f7ff; }
+    #scoreDetailsTableWrap input[data-frame-roll] { background-color:#fff; color:#111; }
+    #scoreDetailsTableWrap input[data-frame-roll].has-pin-details { background-color:#fff5b3; }
+    #scoreDetailsTableWrap input.details-active-input { outline:4px solid #16324f; outline-offset:0; background-color:#bde4fa; z-index:2; }
+    #scoreDetailsTableWrap input[data-frame-roll].has-pin-details.details-active-input { background-color:#ffff00; }
     .details-keypad { margin:12px 0 8px; padding:10px; border:1px solid #263746; border-radius:8px; background:#e4eef6; position:sticky; bottom:0; z-index:20; box-shadow:0 -2px 8px rgba(0,0,0,.12); }
     .details-marks { display:flex; flex-wrap:wrap; gap:8px 14px; margin:12px 0 6px; border:1px solid #8da0ad; border-radius:7px; padding:8px; }
     .details-marks legend { font-weight:600; font-size:13px; }
@@ -244,8 +247,11 @@
     .stats-wrap {overflow-x:auto;} .stats-wrap table {width:max-content; min-width:100%;} .stats-wrap td:not(:first-child) {text-align:right;}
       /* Three pin rack perspectives; all share one selection mask. */
     #pinDetailsScreen {width:100%;max-width:560px;margin:0 auto;min-width:0;}
-    #pinDetailsScreen .screen-titlebar {align-items:center;gap:8px;flex-wrap:wrap;}
-    #pinDetailsTitle {font-size:19px;flex:1;min-width:120px;}
+    #pinDetailsScreen .screen-titlebar {align-items:stretch;gap:8px;flex-direction:column;}
+    #pinDetailsTitle {font-size:19px;width:100%;min-width:0;}
+    #pinDetailsScreen .pin-actions {display:flex;justify-content:flex-end;gap:8px;width:100%;margin-left:0;}
+    #pinDetailsScreen #deletePinDetails {color:#a32128;border-color:#b96363;background:#fff7f7;}
+    #pinDetailsScreen .action-button:disabled {opacity:.45;cursor:default;}
     .pin-context {font-weight:700;color:var(--navy);margin:5px 0 9px;}
     .pin-view-controls {display:grid;gap:4px;margin:8px 0 10px;}
     .pin-view-labels {display:grid;grid-template-columns:repeat(3,1fr);gap:3px;}
@@ -282,7 +288,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v81</div>
+    <div class="version">b1v82</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -323,7 +329,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v81</strong></p>
+      <p>Application version: <strong>b1v82</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -530,7 +536,7 @@
       <p class="list-note">Enter pin symbols in the upper boxes (1–9, /, X, or -). Enter the frame score manually in the lower boxes. Entries are saved automatically on this device.</p>
     </section>
     <section class="display-screen" id="pinDetailsScreen" aria-label="Pin Details">
-      <div class="screen-titlebar"><h2 id="pinDetailsTitle">Pin Details</h2><div class="title-actions"><button type="button" class="action-button" id="cancelPinDetails">Cancel</button><button type="button" class="action-button primary" id="donePinDetails" disabled>Done</button></div></div>
+      <div class="screen-titlebar"><h2 id="pinDetailsTitle">Pin Details</h2><div class="title-actions pin-actions"><button type="button" class="action-button" id="cancelPinDetails">Cancel</button><button type="button" class="action-button" id="deletePinDetails" disabled>Delete</button><button type="button" class="action-button primary" id="donePinDetails" disabled>Done</button></div></div>
       <div class="pin-context" id="pinThrowContext"></div>
       <div class="pin-view-controls">
         <div class="pin-view-labels" aria-label="Pin layout">
@@ -559,7 +565,7 @@
       <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v81</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v82</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -1746,7 +1752,16 @@
     }
     let activeDetailsInput = null;
     let pinHighlightRequest=0;
-    // BOW-008: the presence of a saved row, not the number of pins, controls the indicator.
+    // BOW-008/009: record existence (including a zero mask), not score value.
+    function applyPinDetailsHighlights(rows) {
+      const keys=new Set(rows.map(row=>Number(row.FrameNumber)+':'+Number(row.BallNumber)));
+      document.querySelectorAll('#scoreDetailsTableWrap [data-frame-roll]').forEach(input=>{
+        const frame=Number(input.dataset.frameRoll),ball=Number(input.dataset.rollIndex)+1;
+        const has=keys.has(frame+':'+ball);
+        input.classList.toggle('has-pin-details',has);
+        input.setAttribute('aria-label','Frame '+frame+', ball '+ball+(has?', pin details recorded':''));
+      });
+    }
     async function refreshPinDetailsHighlight() {
       const request=++pinHighlightRequest;
       const button=document.querySelector('#detailsKeypad [data-pad-key="PIN"]');
@@ -1759,6 +1774,7 @@
         const rows=await dbCall('listPinDetails',markIdentity());
         // Ignore a late response for a different throw, card, or page.
         if(request!==pinHighlightRequest||token!==detailsRenderToken||activeDetailsInput!==input||detailsLoading||currentEntity!=='ScoreDetails'||scoreDetailsScreen.style.display==='none')return;
+        applyPinDetailsHighlights(rows);
         button.classList.toggle('has-pin-details',rows.some(row=>Number(row.FrameNumber)===frame&&Number(row.BallNumber)===ball));
       }catch(e){console.warn('Unable to check saved pin details:',e);}
     }
@@ -2000,12 +2016,12 @@
     async function renderFrameDetails() {
       if (!scoreDetailsBowler) return;
       const token = ++detailsRenderToken; detailsLoading = true; activeDetailsInput = null; ++priorRowsToken;
-      refreshPinDetailsHighlight();
+      applyPinDetailsHighlights([]);refreshPinDetailsHighlight();
       document.querySelectorAll('#scoreDetailsTableWrap .prior-score-row').forEach(row=>row.remove());
       const identity=markIdentity();
       const saved = await readFrameDetailsFromDatabase(identity.BowlerId,identity.GameNbr,identity.MatchId);
-      let markRows;
-      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',identity);restorePinRolls(saved,await dbCall('listPinDetails',identity));}
+      let markRows,pinRows;
+      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',identity);pinRows=await dbCall('listPinDetails',identity);restorePinRolls(saved,pinRows);}
       catch(e){if(token===detailsRenderToken&&currentEntity==='ScoreDetails'){detailsLoading=false;showAppMessage('Unable to load throw markings: '+e.message);}return;}
       if (token !== detailsRenderToken || currentEntity !== "ScoreDetails") return;
       currentThrowMarks=Object.fromEntries(markRows.map(m=>[`${m.FrameNumber}:${m.BallNumber-1}`,m.Mark]));
@@ -2022,6 +2038,7 @@
         input.addEventListener('focus', () => selectDetailsInput(input));
         input.addEventListener('click', () => { if(activeDetailsInput!==input)selectDetailsInput(input); });
       });
+      applyPinDetailsHighlights(pinRows);
       calculateFrameScores();
       selectDetailsInput(nextActiveDetailsInput());
       persistFrameDetailsFromScreen();
@@ -2186,22 +2203,32 @@
       const bit=1<<(Number(b.dataset.pin)-1);
       if(entry.context.AvailableMask&bit){entry.mask^=bit;renderPinBoard();document.querySelector('#pinBoard [data-pin="'+b.dataset.pin+'"]')?.focus({preventScroll:true});}
     });
+    function refreshPinPageActions(entry) {
+      const busy=!!entry?.busy,loading=!!entry?.loading;
+      document.getElementById('cancelPinDetails').disabled=busy;
+      document.getElementById('deletePinDetails').disabled=busy||loading||!entry?.hasSavedPins;
+      document.getElementById('donePinDetails').disabled=busy||loading||!entry?.context;
+    }
     async function openPinDetails(input) {
       if(pinEntry||detailsLoading||bowlerAdvanceTimer||currentEntity!=='ScoreDetails')return;
       const c=rollContext(input);if(!c.keys.length)return;
-      const entry={input,token:detailsRenderToken,payload:{...markIdentity(),FrameNumber:c.frame,BallNumber:c.index+1,Rolls:c.cells.map(el=>el.value)},context:null,mask:0,busy:false};
+      const entry={input,token:detailsRenderToken,payload:{...markIdentity(),FrameNumber:c.frame,BallNumber:c.index+1,Rolls:c.cells.map(el=>el.value)},context:null,mask:0,busy:false,loading:true,hasSavedPins:false};
       pinEntry=entry;
       closeMenu();setPinNavigationLocked(true);
       document.getElementById('pinDetailsTitle').textContent='Pin Details - '+scoreDetailsBowler.FullName;
       document.getElementById('pinThrowContext').textContent='Game '+scoreDetailsGame+' · Frame '+c.frame+' · Ball '+(c.index+1);
       document.getElementById('pinStatus').textContent='Loading pin details…';
-      document.getElementById('donePinDetails').disabled=true;
-      document.getElementById('cancelPinDetails').disabled=false;
+      refreshPinPageActions(entry);
       scoreDetailsScreen.style.display='none';document.body.classList.remove('details-open');
       document.getElementById('pinDetailsScreen').style.display='block';currentEntity='PinDetails';
       document.getElementById('displayArea').scrollTop=0;
       renderPinBoard();
       try {
+        // Look up row existence separately: an earlier deleted partial throw can
+        // make the rack unknown, but the current saved row can still be deleted.
+        const rows=await dbCall('listPinDetails',entry.payload);
+        if(pinEntry!==entry)return;
+        entry.hasSavedPins=rows.some(row=>Number(row.FrameNumber)===entry.payload.FrameNumber&&Number(row.BallNumber)===entry.payload.BallNumber);
         const context=await dbCall('getPinEntryContext',entry.payload);
         if(pinEntry!==entry)return;
         entry.context=context;entry.mask=context.ExistingMask??0;
@@ -2209,9 +2236,9 @@
         if(context.ExistingMask===null && input.value==='-' )entry.mask=0;
         else if(context.ExistingMask===null && (input.value==='X'&&context.FreshRack||input.value==='/'&&!context.FreshRack))entry.mask=context.AvailableMask;
         document.getElementById('pinStatus').textContent=context.ExistingMask===null&&/^[1-9]$/.test(input.value)?'Pin positions were not previously recorded. Select the actual pins for this throw.':'';
-        document.getElementById('donePinDetails').disabled=false;
         renderPinBoard();
       }catch(e){if(pinEntry===entry)document.getElementById('pinStatus').textContent=e.message;}
+      finally{if(pinEntry===entry){entry.loading=false;refreshPinPageActions(entry);}}
     }
     function returnFromPinDetails(entry) {
       if(pinEntry!==entry)return false;
@@ -2223,21 +2250,38 @@
     }
     document.getElementById('cancelPinDetails').addEventListener('click',()=>{if(pinEntry&&!pinEntry.busy)returnFromPinDetails(pinEntry);});
     async function saveSelectedPins(allowInvalidate=false) {
-      const entry=pinEntry;if(!entry?.context||entry.busy)return;
-      entry.busy=true;document.getElementById('donePinDetails').disabled=true;document.getElementById('cancelPinDetails').disabled=true;renderPinBoard();
+      const entry=pinEntry;if(!entry?.context||entry.busy||entry.loading)return;
+      entry.busy=true;refreshPinPageActions(entry);renderPinBoard();
       try {
         const result=await dbCall('savePinDetails',{...entry.payload,PinsDownMask:entry.mask,AllowInvalidate:allowInvalidate});
         if(pinEntry!==entry)return;
         if(result.NeedsConfirmation){
-          entry.busy=false;document.getElementById('donePinDetails').disabled=false;document.getElementById('cancelPinDetails').disabled=false;renderPinBoard();
+          entry.busy=false;refreshPinPageActions(entry);renderPinBoard();
           showAppConfirm('This correction makes later pin positions in this frame invalid. Remove those later pin-position records and keep the corrected throw?',()=>saveSelectedPins(true));
           return;
         }
+        entry.input.classList.add('has-pin-details');
         if(returnFromPinDetails(entry))enterDetailsKey(result.Symbol);
       }catch(e){if(pinEntry===entry)document.getElementById('pinStatus').textContent='Unable to save pin details: '+e.message;}
-      finally{if(pinEntry===entry){entry.busy=false;document.getElementById('donePinDetails').disabled=false;document.getElementById('cancelPinDetails').disabled=false;renderPinBoard();}}
+      finally{if(pinEntry===entry){entry.busy=false;refreshPinPageActions(entry);renderPinBoard();}}
     }
     document.getElementById('donePinDetails').addEventListener('click',()=>saveSelectedPins());
+    async function deleteSelectedPins() {
+      const entry=pinEntry;
+      if(!entry?.hasSavedPins||entry.busy||entry.loading)return;
+      entry.busy=true;refreshPinPageActions(entry);renderPinBoard();
+      try {
+        // Delete only the pin-position record for this exact throw. The score,
+        // throw marks and other frame/ball pin details are not changed.
+        await dbCall('deletePinDetails',entry.payload);
+        if(pinEntry!==entry)return;
+        entry.hasSavedPins=false;
+        entry.input.classList.remove('has-pin-details');
+        returnFromPinDetails(entry);
+      }catch(e){if(pinEntry===entry)document.getElementById('pinStatus').textContent='Unable to delete pin details: '+e.message;}
+      finally{if(pinEntry===entry){entry.busy=false;refreshPinPageActions(entry);renderPinBoard();}}
+    }
+    document.getElementById('deletePinDetails').addEventListener('click',()=>deleteSelectedPins());
     function capturePinRolls() {
       const frames={};for(const el of detailsInputsInEntryOrder()){const f=el.dataset.frameRoll;(frames[f]||=[])[Number(el.dataset.rollIndex)]=el.value;}
       return frames;
@@ -2519,7 +2563,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v81', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v82', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);

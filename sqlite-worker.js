@@ -292,7 +292,7 @@ self.onmessage = async event => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v81', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v82', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
       const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
@@ -575,6 +575,13 @@ self.onmessage = async event => {
     } else if (type === 'listPinDetails') {
       const p=requestPayload;
       self.postMessage({id,ok:true,data:rows('SELECT FrameNumber,BallNumber,PinsDownMask FROM PinDetails WHERE MatchId=? AND BowlerId=? AND GameNbr=? ORDER BY FrameNumber,BallNumber',[p.MatchId,p.BowlerId,p.GameNbr])});
+    } else if (type === 'deletePinDetails') {
+      const p=requestPayload,ids=pinIdent(p),ball=Number(p.BallNumber);
+      if(!Number.isSafeInteger(ball)||ball<1||ball>(ids[3]===10?3:2))throw new Error('Invalid pin detail ball number.');
+      // Deliberately leave Scores, ScoreFrameDetails, ThrowMarks and every
+      // other PinDetails record unchanged (even dependent later throws).
+      deletePinRecords(ids,[ball]);
+      self.postMessage({id,ok:true,data:{Deleted:db.changes()}});
     } else if (type === 'savePinDetails') {
       const p=requestPayload, ids=pinIdent(p), ball=Number(p.BallNumber), mask=p.PinsDownMask;
       const rolls=Array.isArray(p.Rolls)?p.Rolls.slice():[], masks=frameMasks(ids);
