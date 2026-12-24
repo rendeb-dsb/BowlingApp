@@ -241,11 +241,47 @@
     #displayArea, #matchesListScreen, #matchesListContent {min-width:0; max-width:100%;}
     #matchesListContent .lane-list-wrap {overflow-x:auto;}
     .stats-wrap {overflow-x:auto;} .stats-wrap table {width:max-content; min-width:100%;} .stats-wrap td:not(:first-child) {text-align:right;}
-    </style>
+      /* Three pin rack perspectives; all share one selection mask. */
+    #pinDetailsScreen {width:100%;max-width:560px;margin:0 auto;min-width:0;}
+    #pinDetailsScreen .screen-titlebar {align-items:center;gap:8px;flex-wrap:wrap;}
+    #pinDetailsTitle {font-size:19px;flex:1;min-width:120px;}
+    .pin-context {font-weight:700;color:var(--navy);margin:5px 0 9px;}
+    .pin-view-controls {display:grid;gap:4px;margin:8px 0 10px;}
+    .pin-view-labels {display:grid;grid-template-columns:repeat(3,1fr);gap:3px;}
+    .pin-view-labels button {font-size:12px;padding:6px 1px;min-height:36px;border:1px solid #9fb5c5;background:#f5f9fb;border-radius:5px;color:#18364b;}
+    .pin-view-labels button[aria-pressed="true"] {background:var(--navy);color:white;border-color:var(--navy);}
+    #pinViewSlider {width:100%;accent-color:var(--navy);margin:0;}
+    .pin-board {position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;background:repeating-linear-gradient(90deg,#dcb16c 0,#eac58c 23px,#bd945b 24px,#eac58c 25px);border:1px solid #8b6d48;border-radius:9px;padding:9px 6px;min-height:240px;}
+    .pin-board[data-view="lane"] {background:linear-gradient(90deg,#273a47 0 7%,transparent 7% 93%,#273a47 93%),repeating-linear-gradient(90deg,#c79a56 0,#edcd94 24px,#b48c50 25px);padding-top:10px;}
+    .pin-row {display:flex;justify-content:center;gap:4px;width:100%;height:clamp(48px,11dvh,76px);}
+    .pin-board[data-view="top"] .pin-row {height:clamp(47px,10dvh,66px);}
+    .pin-board[data-view="lane"] .pin-row:nth-child(1) {height:clamp(45px,8dvh,59px);}
+    .pin-board[data-view="lane"] .pin-row:nth-child(2) {height:clamp(47px,9dvh,65px);}
+    .pin-board[data-view="lane"] .pin-row:nth-child(3) {height:clamp(52px,10dvh,74px);}
+    .pin-board[data-view="lane"] .pin-row:nth-child(4) {height:clamp(56px,11dvh,82px);}
+    .pin-target {position:relative;display:grid;place-items:center;width:clamp(44px,20%,84px);height:100%;padding:0;border:0;border-radius:12px;background:transparent;cursor:pointer;touch-action:manipulation;}
+    .pin-target img {width:100%;height:100%;object-fit:contain;filter:drop-shadow(1px 3px 2px #3b260b55);}
+    .pin-num {position:absolute;left:50%;top:57%;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:20px;height:20px;border-radius:50%;font-weight:700;font-size:12px;background:#fff;color:#16324f;border:1px solid #687a87;}
+    .pin-target.is-down .pin-num {background:#a91e23;color:#fff;border-color:#fff;}
+    .pin-target.is-prior {opacity:.55;cursor:default;}
+    .pin-target.is-prior .pin-num {background:#3e4750;color:#fff;border-color:#fff;}
+    .pin-target:focus-visible {outline:3px solid #16324f;outline-offset:1px;}
+    .pin-target.image-missing {background:#fafafa;border:2px solid #9c8b72;border-radius:50%;}
+    .pin-target.image-missing.is-down,.pin-target.image-missing.is-prior {background:#b82830;}
+    .pin-target.image-missing img {display:none;}
+    .pin-counts {display:flex;justify-content:space-around;gap:5px;flex-wrap:wrap;margin:10px 0;font-size:15px;font-weight:700;}
+    .pin-legend {display:flex;justify-content:center;flex-wrap:wrap;gap:10px;font-size:12px;margin:6px 0;}
+    .pin-swatch {display:inline-block;width:13px;height:13px;border:1px solid #77828b;border-radius:50%;vertical-align:-2px;margin-right:4px;background:white;}
+    .pin-swatch.down {background:#b82830;}.pin-swatch.prior {background:#b82830;opacity:.5;}
+    .pin-help {font-size:13px;margin:6px 0;color:#334957;}
+    .pin-status {color:#a52424;font-size:14px;white-space:pre-line;}
+    #pinDetailsScreen .action-button {min-height:42px;}
+    body.pin-details-open .menu-bar,body.pin-details-open .gear {opacity:.55;}
+  </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v78</div>
+    <div class="version">b1v79</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -286,7 +322,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v78</strong></p>
+      <p>Application version: <strong>b1v79</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -487,10 +523,25 @@
           <button type="button" data-pad-key="1">1</button><button type="button" data-pad-key="2">2</button><button type="button" data-pad-key="3">3</button><button type="button" data-pad-key="X">X</button>
           <button type="button" data-pad-key="4">4</button><button type="button" data-pad-key="5">5</button><button type="button" data-pad-key="6">6</button><button type="button" data-pad-key="/">/</button>
           <button type="button" data-pad-key="7">7</button><button type="button" data-pad-key="8">8</button><button type="button" data-pad-key="9">9</button><button type="button" data-pad-key="-">-</button>
-          <button type="button" data-pad-key="BACK" class="key-action">⌫</button><button type="button" data-pad-key="NEXT" class="key-action">Next</button><button type="button" data-pad-key="PREV" class="key-action">Prev</button><button type="button" data-pad-key="CLEAR" class="key-action">Clear</button>
+          <button type="button" data-pad-key="PIN" class="key-action">Pin<br>Details</button><button type="button" data-pad-key="NEXT" class="key-action">Next</button><button type="button" data-pad-key="PREV" class="key-action">Prev</button><button type="button" data-pad-key="CLEAR" class="key-action">Clear</button>
         </div>
       </div>
       <p class="list-note">Enter pin symbols in the upper boxes (1–9, /, X, or -). Enter the frame score manually in the lower boxes. Entries are saved automatically on this device.</p>
+    </section>
+    <section class="display-screen" id="pinDetailsScreen" aria-label="Pin Details">
+      <div class="screen-titlebar"><h2 id="pinDetailsTitle">Pin Details</h2><div class="title-actions"><button type="button" class="action-button" id="cancelPinDetails">Cancel</button><button type="button" class="action-button primary" id="donePinDetails" disabled>Done</button></div></div>
+      <div class="pin-context" id="pinThrowContext"></div>
+      <div class="pin-view-controls">
+        <div class="pin-view-labels" aria-label="Pin layout">
+          <button type="button" data-pin-view="0">Top-down</button><button type="button" data-pin-view="1">Elevated 3D</button><button type="button" data-pin-view="2">Lane view</button>
+        </div>
+        <input type="range" id="pinViewSlider" min="0" max="2" step="1" value="1" aria-label="Pin viewing angle">
+      </div>
+      <div id="pinBoard" class="pin-board" data-view="high" aria-label="Ten bowling pins"></div>
+      <div class="pin-counts"><span id="pinDownCount">Knocked down: 0</span><span id="pinStandingCount">Standing: 10</span><span id="pinReturnSymbol">Throw: -</span></div>
+      <div class="pin-legend"><span><i class="pin-swatch"></i>Standing</span><span><i class="pin-swatch down"></i>Down this throw</span><span><i class="pin-swatch prior"></i>Already down</span></div>
+      <p class="pin-help">Tap a standing pin to knock it down. Tap it again to restore it. Select Done to record this throw.</p>
+      <p id="pinStatus" class="pin-status" role="status"></p>
     </section>
   </main>
   <div class="app-message-backdrop" id="appMessageBackdrop" role="presentation">
@@ -507,7 +558,7 @@
       <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v78</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v79</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -602,6 +653,9 @@
       matchFormScreen.style.display = 'none';
       scoresScreen.style.display = 'none';
       scoreDetailsScreen.style.display = 'none';
+      document.getElementById('pinDetailsScreen').style.display='none';
+      pinEntry=null;
+      setPinNavigationLocked(false);
       document.body.classList.remove("details-open");
       document.getElementById("statsScreen").style.display="none";
     }
@@ -1749,7 +1803,7 @@
     }
     function refreshDetailsControls() {
       const c=activeDetailsInput ? rollContext(activeDetailsInput) : null;
-      document.querySelectorAll('[data-pad-key]').forEach(b=>{b.disabled=!!bowlerAdvanceTimer || !c || (!['NEXT','PREV','CLEAR','BACK'].includes(b.dataset.padKey) && !c.keys.includes(b.dataset.padKey));});
+      document.querySelectorAll('[data-pad-key]').forEach(b=>{b.disabled=!!bowlerAdvanceTimer || !c || (!['NEXT','PREV','CLEAR','PIN'].includes(b.dataset.padKey) && !c.keys.includes(b.dataset.padKey)) || (b.dataset.padKey==='PIN' && !c?.keys.length);});
       document.querySelectorAll('[name="detailsMark"]').forEach(r=>{
         const pin=['seven-pin','ten-pin'].includes(r.value);
         r.disabled=!!bowlerAdvanceTimer || !c || !c.keys.length || (c.frame!==10 && c.index!==0) || (pin && !c.keys.includes('9')) || (r.value==='stacked-wood' && !c.keys.includes('8'));
@@ -1904,6 +1958,26 @@
       const totalInput = document.querySelector('#scoreDetailsTableWrap [data-frame-total]');
       if (totalInput) totalInput.value = cumulativeScores[10] == null ? '' : String(cumulativeScores[10]);
     }
+    function restorePinRolls(saved,pins) {
+      const cards=saved.rolls||={}, grouped={};
+      for(const p of pins)(grouped[p.FrameNumber]||=[]).push(p);
+      for(const [f,records] of Object.entries(grouped)){
+        const frame=Number(f),rolls=cards[f]||[], masks=new Map(records.map(r=>[r.BallNumber,r.PinsDownMask]));
+        for(const p of records.sort((a,b)=>a.BallNumber-b.BallNumber)){
+          const ball=p.BallNumber,index=ball-1,mask=p.PinsDownMask;
+          if(rolls[index]||!legalRollKeys(frame,index,rolls).length)continue;
+          let fresh=ball===1||frame===10&&(ball===2&&rolls[0]==='X'||ball===3&&(rolls[1]==='/'||rolls[0]==='X'&&rolls[1]==='X')), available=1023;
+          if(!fresh){
+            const prior=rolls[index-1],prevMask=prior==='-'?0:masks.get(ball-1);
+            if(prevMask===undefined||pinCount(prevMask)!==(prior==='-'?0:Number(prior)))continue;
+            available^=prevMask;
+          }
+          if((mask&~available)===0)rolls[index]=pinPreviewSymbol(mask,available,fresh);
+        }
+        cards[f]=rolls;
+      }
+      saved.rolls=cards;return saved;
+    }
     async function renderFrameDetails() {
       if (!scoreDetailsBowler) return;
       const token = ++detailsRenderToken; detailsLoading = true; activeDetailsInput = null; ++priorRowsToken;
@@ -1911,7 +1985,7 @@
       const identity=markIdentity();
       const saved = await readFrameDetailsFromDatabase(identity.BowlerId,identity.GameNbr,identity.MatchId);
       let markRows;
-      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',identity);}
+      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',identity);restorePinRolls(saved,await dbCall('listPinDetails',identity));}
       catch(e){if(token===detailsRenderToken&&currentEntity==='ScoreDetails'){detailsLoading=false;showAppMessage('Unable to load throw markings: '+e.message);}return;}
       if (token !== detailsRenderToken || currentEntity !== "ScoreDetails") return;
       currentThrowMarks=Object.fromEntries(markRows.map(m=>[`${m.FrameNumber}:${m.BallNumber-1}`,m.Mark]));
@@ -2021,19 +2095,138 @@
       if (!a || (a !== 'X' && !b)) return null;
       return Array.from({length:9}, (_,i) => ({frame:i+2, rolls:a==='X' ? (i===8?['X','','']:['X','']) : [a,b,...(i===8 && b==='/'?['']:[])]}));
     }
+    var pinEntry=null;
+    const pinViews=['top','high','lane'];
+    let pinView=1;
+    try {const raw=localStorage.getItem('bowling-pin-view');if(raw!==null&&/^[012]$/.test(raw))pinView=Number(raw);}catch(_){}
+    function setPinNavigationLocked(locked) {
+      document.body.classList.toggle('pin-details-open',locked);
+      document.querySelector('.menu-bar').inert=locked;
+      settingsButton.disabled=locked;
+    }
+    function pinCount(mask) {let n=0;for(let i=0;i<10;i++)if(mask&(1<<i))n++;return n;}
+    function pinPreviewSymbol(mask,available,fresh) {
+      if(!mask)return '-';
+      return mask===available?(fresh?'X':'/'):String(pinCount(mask));
+    }
+    function renderPinBoard() {
+      const entry=pinEntry, board=document.getElementById('pinBoard'), view=pinViews[pinView];
+      document.getElementById('pinViewSlider').value=String(pinView);
+      document.querySelectorAll('[data-pin-view]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.pinView)===pinView)));
+      board.dataset.view=view;
+      board.innerHTML='';
+      if(!entry?.context){
+        document.getElementById('pinDownCount').textContent='Knocked down: —';
+        document.getElementById('pinStandingCount').textContent='Standing: —';
+        document.getElementById('pinReturnSymbol').textContent='Throw: —';
+        return;
+      }
+      const available=entry.context.AvailableMask, mask=entry.mask;
+      for(const row of [[7,8,9,10],[4,5,6],[2,3],[1]]) {
+        const line=document.createElement('div');line.className='pin-row';
+        for(const pin of row) {
+          const bit=1<<(pin-1), prior=!(available&bit), down=!!(mask&bit), b=document.createElement('button');
+          b.type='button';b.className='pin-target'+(prior?' is-prior':down?' is-down':'');
+          b.dataset.pin=String(pin);b.disabled=prior||entry.busy;
+          b.setAttribute('aria-pressed',String(down));b.setAttribute('aria-label','Pin '+pin+(prior?' already down':down?' knocked down':' standing'));
+          const img=document.createElement('img');img.alt='';img.draggable=false;
+          img.addEventListener('error',()=>b.classList.add('image-missing'));
+          img.src='./images/pin-'+view+'-'+(prior||down?'down':'up')+'.png';
+          const number=document.createElement('span');number.className='pin-num';number.textContent=String(pin);
+          b.append(img,number);line.append(b);
+        }
+        board.append(line);
+      }
+      document.getElementById('pinDownCount').textContent='Knocked down: '+pinCount(mask);
+      document.getElementById('pinStandingCount').textContent='Standing: '+pinCount(available&~mask);
+      document.getElementById('pinReturnSymbol').textContent='Throw: '+pinPreviewSymbol(mask,available,entry.context.FreshRack);
+    }
+    function changePinView(view) {
+      if(!Number.isInteger(view)||view<0||view>2)return;
+      pinView=view;try{localStorage.setItem('bowling-pin-view',String(view));}catch(_){}
+      renderPinBoard();
+    }
+    document.getElementById('pinViewSlider').addEventListener('input',e=>changePinView(Number(e.target.value)));
+    document.querySelectorAll('[data-pin-view]').forEach(b=>b.addEventListener('click',()=>changePinView(Number(b.dataset.pinView))));
+    document.getElementById('pinBoard').addEventListener('click',e=>{
+      const b=e.target.closest('[data-pin]'),entry=pinEntry;
+      if(!b||b.disabled||!entry?.context||entry.busy)return;
+      const bit=1<<(Number(b.dataset.pin)-1);
+      if(entry.context.AvailableMask&bit){entry.mask^=bit;renderPinBoard();document.querySelector('#pinBoard [data-pin="'+b.dataset.pin+'"]')?.focus({preventScroll:true});}
+    });
+    async function openPinDetails(input) {
+      if(pinEntry||detailsLoading||bowlerAdvanceTimer||currentEntity!=='ScoreDetails')return;
+      const c=rollContext(input);if(!c.keys.length)return;
+      const entry={input,token:detailsRenderToken,payload:{...markIdentity(),FrameNumber:c.frame,BallNumber:c.index+1,Rolls:c.cells.map(el=>el.value)},context:null,mask:0,busy:false};
+      pinEntry=entry;
+      closeMenu();setPinNavigationLocked(true);
+      document.getElementById('pinDetailsTitle').textContent='Pin Details - '+scoreDetailsBowler.FullName;
+      document.getElementById('pinThrowContext').textContent='Game '+scoreDetailsGame+' · Frame '+c.frame+' · Ball '+(c.index+1);
+      document.getElementById('pinStatus').textContent='Loading pin details…';
+      document.getElementById('donePinDetails').disabled=true;
+      document.getElementById('cancelPinDetails').disabled=false;
+      scoreDetailsScreen.style.display='none';document.body.classList.remove('details-open');
+      document.getElementById('pinDetailsScreen').style.display='block';currentEntity='PinDetails';
+      document.getElementById('displayArea').scrollTop=0;
+      renderPinBoard();
+      try {
+        const context=await dbCall('getPinEntryContext',entry.payload);
+        if(pinEntry!==entry)return;
+        entry.context=context;entry.mask=context.ExistingMask??0;
+        // All pins are known for strike, spare and gutter even without a pin record.
+        if(context.ExistingMask===null && input.value==='-' )entry.mask=0;
+        else if(context.ExistingMask===null && (input.value==='X'&&context.FreshRack||input.value==='/'&&!context.FreshRack))entry.mask=context.AvailableMask;
+        document.getElementById('pinStatus').textContent=context.ExistingMask===null&&/^[1-9]$/.test(input.value)?'Pin positions were not previously recorded. Select the actual pins for this throw.':'';
+        document.getElementById('donePinDetails').disabled=false;
+        renderPinBoard();
+      }catch(e){if(pinEntry===entry)document.getElementById('pinStatus').textContent=e.message;}
+    }
+    function returnFromPinDetails(entry) {
+      if(pinEntry!==entry)return false;
+      pinEntry=null;setPinNavigationLocked(false);
+      document.getElementById('pinDetailsScreen').style.display='none';
+      scoreDetailsScreen.style.display='block';document.body.classList.add('details-open');currentEntity='ScoreDetails';
+      if(entry.token!==detailsRenderToken||!entry.input.isConnected){renderFrameDetails();return false;}
+      selectDetailsInput(entry.input);return true;
+    }
+    document.getElementById('cancelPinDetails').addEventListener('click',()=>{if(pinEntry&&!pinEntry.busy)returnFromPinDetails(pinEntry);});
+    async function saveSelectedPins(allowInvalidate=false) {
+      const entry=pinEntry;if(!entry?.context||entry.busy)return;
+      entry.busy=true;document.getElementById('donePinDetails').disabled=true;document.getElementById('cancelPinDetails').disabled=true;renderPinBoard();
+      try {
+        const result=await dbCall('savePinDetails',{...entry.payload,PinsDownMask:entry.mask,AllowInvalidate:allowInvalidate});
+        if(pinEntry!==entry)return;
+        if(result.NeedsConfirmation){
+          entry.busy=false;document.getElementById('donePinDetails').disabled=false;document.getElementById('cancelPinDetails').disabled=false;renderPinBoard();
+          showAppConfirm('This correction makes later pin positions in this frame invalid. Remove those later pin-position records and keep the corrected throw?',()=>saveSelectedPins(true));
+          return;
+        }
+        if(returnFromPinDetails(entry))enterDetailsKey(result.Symbol);
+      }catch(e){if(pinEntry===entry)document.getElementById('pinStatus').textContent='Unable to save pin details: '+e.message;}
+      finally{if(pinEntry===entry){entry.busy=false;document.getElementById('donePinDetails').disabled=false;document.getElementById('cancelPinDetails').disabled=false;renderPinBoard();}}
+    }
+    document.getElementById('donePinDetails').addEventListener('click',()=>saveSelectedPins());
+    function capturePinRolls() {
+      const frames={};for(const el of detailsInputsInEntryOrder()){const f=el.dataset.frameRoll;(frames[f]||=[])[Number(el.dataset.rollIndex)]=el.value;}
+      return frames;
+    }
+    function syncChangedPinRolls(before) {
+      const after=capturePinRolls(),frames=Object.entries(after).filter(([f,rolls])=>JSON.stringify(rolls)!==JSON.stringify(before[f])).map(([f,Rolls])=>({FrameNumber:Number(f),Rolls}));
+      if(frames.length)dbCall('syncPinDetails',{...markIdentity(),Frames:frames}).catch(e=>showAppMessage('Unable to reconcile recorded pin positions: '+e.message));
+    }
     function enterDetailsKey(key) {
       if (detailsLoading || bowlerAdvanceTimer) return;
       const list = detailsInputsInEntryOrder();
       if (!activeDetailsInput || !list.includes(activeDetailsInput)) selectDetailsInput(nextActiveDetailsInput());
       const input = activeDetailsInput;
       if (!input) return;
+      if (key === 'PIN') { openPinDetails(input); return; }
       if (key === 'NEXT') { advanceDetailsInput(); return; }
       if (key === 'PREV') { const prev=list.slice(0,list.indexOf(input)).reverse().find(el=>rollContext(el).keys.length); if(prev) selectDetailsInput(prev); return; }
-      if (key === 'CLEAR') { input.value=''; calculateFrameScores(); persistFrameDetailsFromScreen(); refreshDetailsControls(); return; }
-      if (key === 'BACK') {
-        input.value = input.value.slice(0,-1);
-        calculateFrameScores(); persistFrameDetailsFromScreen(); refreshDetailsControls();
-        return;
+      if (key === 'CLEAR') {
+        const before=capturePinRolls(),c=rollContext(input);input.value='';
+        for(let i=c.index+1;i<c.cells.length;i++)if(c.cells[i].value&&!legalRollKeys(c.frame,i,c.cells.map(el=>el.value)).includes(c.cells[i].value))c.cells[i].value='';
+        syncChangedPinRolls(before);calculateFrameScores();persistFrameDetailsFromScreen();refreshDetailsControls();return;
       }
       const isRoll = input.hasAttribute('data-frame-roll');
       if (isRoll) {
@@ -2041,11 +2234,11 @@
         if (!/^[1-9X/\\-]$/.test(val)) return;
         const frame = Number(input.dataset.frameRoll);
         const frameCells = list.filter(el => Number(el.dataset.frameRoll) === frame);
+        if(!rollContext(input).keys.includes(val))return;
+        const before=capturePinRolls();
         const wasComplete = frameComplete(frame, frameCells.map(el=>el.value));
         input.value = val === '0' ? '-' : val;
         if (frame < 10 && Number(input.dataset.rollIndex) === 0 && val === 'X') frameCells[1].value = '';
-        calculateFrameScores();
-        persistFrameDetailsFromScreen();
         // Remove deliveries no longer legal after editing an earlier throw.
         for(let i=1;i<frameCells.length;i++) {
           const v=frameCells[i].value;
@@ -2056,7 +2249,7 @@
             list.filter(el=>Number(el.dataset.frameRoll)===entry.frame).forEach((el,i)=>{el.value=entry.rolls[i]||'';});
           }
         }
-        calculateFrameScores(); persistFrameDetailsFromScreen();
+        syncChangedPinRolls(before);calculateFrameScores(); persistFrameDetailsFromScreen();
         if (!wasComplete && frameComplete(frame, frameCells.map(el=>el.value)) && (scoreFillMode==='playing' || frame===10) && rotateBowler(frame)) return;
         if (val === 'X' && Number(input.dataset.frameRoll) < 10 && Number(input.dataset.rollIndex) === 0) {
           const nextFrame = Number(input.dataset.frameRoll) + 1;
@@ -2181,14 +2374,17 @@
         }
         const blindCheckbox = document.querySelector(`#scoresTableWrap input[data-blind-bowler="${Number(input.dataset.bowler)}"]`);
         values.push({ GameNbr: Number(input.dataset.game), BowlerId: Number(input.dataset.bowler), Score: score, Blind: blindCheckbox?.checked ? 'B' : null,
-          ...(activeScoreMatchType==='M'?{Details:readFrameDetails(Number(input.dataset.bowler),Number(input.dataset.game))}:{}) });
+          Details:readFrameDetails(Number(input.dataset.bowler),Number(input.dataset.game)) });
       }
       if (activeScoreMatchType === 'M' && scoreGameCount !== 3) return setScoresMessage('A Match must contain exactly three games.');
       if (values.length !== scoreBowlers.length * scoreGameCount) return setScoresMessage('Every bowler must have a score for every game.');
       scoreBusy = true; const button = document.getElementById('saveScoresButton'); button.disabled = true;
       try {
         const saveResult = await dbCall('saveMatchScores', { MatchId: activeScoreMatch, Scores: values });
-        try { localStorage.removeItem(scoreDraftKey); } catch (_) {}
+        try {
+          localStorage.removeItem(scoreDraftKey);
+          if(activeScoreMatchType==='P')for(const v of values)localStorage.removeItem(frameDetailsStorageKey(v.BowlerId,v.GameNbr));
+        } catch (_) {}
         showAppMessage(`Scores saved successfully. ${saveResult.count} score records were saved for this ${activeScoreMatchType === 'P' ? 'practice session' : 'match'}.`, showMatchesList);
       } catch (error) { setScoresMessage('Scores were not saved. ' + error.message); }
       finally { scoreBusy = false; button.disabled = false; }
@@ -2286,7 +2482,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v78', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v79', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);

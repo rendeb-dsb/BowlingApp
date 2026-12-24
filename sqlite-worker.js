@@ -46,6 +46,59 @@ function upsertMatchScoreWithDraft(matchId,s) {
     writeFrameRows(id,s.Details);
   }
 }
+// Pin records describe the NEW pins knocked down on a single delivery.
+const FULL_PIN_RACK=1023;
+function countPins(mask) {let n=0;for(let i=0;i<10;i++)if(mask&(1<<i))n++;return n;}
+function pinIdent(p) {
+  const ids=[p.MatchId,p.BowlerId,p.GameNbr,p.FrameNumber].map(Number);
+  if(ids.some(n=>!Number.isSafeInteger(n)||n<1)||ids[3]>10)throw new Error('Invalid pin detail identity.');
+  return ids;
+}
+function rollKeys(frame,ball,rolls) {
+  const fresh=['X','-','1','2','3','4','5','6','7','8','9'];
+  const remaining=a=>/^[1-9-]$/.test(a||'')?['-','/',...Array.from({length:9-(a==='-'?0:Number(a))},(_,i)=>String(i+1))]:[];
+  if(ball===1)return fresh;
+  if(ball===2)return frame===10&&rolls[0]==='X'?fresh:remaining(rolls[0]);
+  if(ball!==3||frame!==10)return [];
+  if(rolls[1]==='/'||(rolls[0]==='X'&&rolls[1]==='X'))return fresh;
+  return rolls[0]==='X'?remaining(rolls[1]):[];
+}
+function pinRack(frame,ball,rolls,masks) {
+  if(!rollKeys(frame,ball,rolls).length)throw new Error('This throw is not available under bowling scoring rules.');
+  // A new rack for the first ball and earned tenth-frame bonus racks.
+  if(ball===1||(frame===10&&(ball===2&&rolls[0]==='X'||ball===3&&(rolls[1]==='/'||rolls[0]==='X'&&rolls[1]==='X'))))return {available:FULL_PIN_RACK,fresh:true};
+  const previous=rolls[ball-2];
+  const prevMask=previous==='-'?0:masks.get(ball-1);
+  if(prevMask===undefined||countPins(prevMask)!==(previous==='-'?0:Number(previous)))throw new Error('The previous throw has a pin count but no recorded pin positions. Select that throw and use Pin Details first.');
+  return {available:FULL_PIN_RACK^prevMask,fresh:false};
+}
+function pinSymbol(mask,rack) {
+  if(!Number.isInteger(mask)||mask<0||mask>FULL_PIN_RACK||(mask&~rack.available)!==0)throw new Error('Only standing pins may be knocked down on this throw.');
+  if(mask===0)return '-';
+  if(mask===rack.available)return rack.fresh?'X':'/';
+  return String(countPins(mask));
+}
+function frameMasks(ids) {
+  return new Map(rows('SELECT BallNumber,PinsDownMask FROM PinDetails WHERE MatchId=? AND BowlerId=? AND GameNbr=? AND FrameNumber=?',ids).map(r=>[r.BallNumber,r.PinsDownMask]));
+}
+function pinEntryContext(p) {
+  const ids=pinIdent(p),ball=Number(p.BallNumber),rolls=Array.isArray(p.Rolls)?p.Rolls:[],masks=frameMasks(ids);
+  const rack=pinRack(ids[3],ball,rolls,masks);
+  const existing=masks.get(ball);
+  return {AvailableMask:rack.available,FreshRack:rack.fresh,ExistingMask:existing!==undefined&&(existing&~rack.available)===0?existing:null};
+}
+function invalidPinRecords(frame,rolls,masks) {
+  const invalid=[];
+  for(const ball of [...masks.keys()].sort((a,b)=>a-b)){
+    try {
+      if(pinSymbol(masks.get(ball),pinRack(frame,ball,rolls,masks))!==rolls[ball-1])throw new Error('changed roll');
+    } catch(_) {invalid.push(ball);masks.delete(ball);}
+  }
+  return invalid;
+}
+function deletePinRecords(ids,balls) {
+  for(const b of balls)db.exec({sql:'DELETE FROM PinDetails WHERE MatchId=? AND BowlerId=? AND GameNbr=? AND FrameNumber=? AND BallNumber=?',bind:[...ids,b]});
+}
 async function initializeOnce() {
   // Reuse the already-open database in this worker. OPFS SyncAccessHandles
   // cannot be opened twice for the same file by the same active context.
@@ -164,6 +217,16 @@ async function initializeOnce() {
   );
   CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveSlot ON MatchSubstitutes(MatchId,OriginalBowlerId) WHERE Active=1;
   CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveBowler ON MatchSubstitutes(MatchId,SubstituteBowlerId) WHERE Active=1;`);
+  // BOW-005: optional pin-position details, independent of overall ScoreId.
+  db.exec(`CREATE TABLE IF NOT EXISTS PinDetails (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    BowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    GameNbr INTEGER NOT NULL CHECK(typeof(GameNbr)='integer' AND GameNbr>0),
+    FrameNumber INTEGER NOT NULL CHECK(typeof(FrameNumber)='integer' AND FrameNumber BETWEEN 1 AND 10),
+    BallNumber INTEGER NOT NULL CHECK(typeof(BallNumber)='integer' AND (BallNumber BETWEEN 1 AND 2 OR (FrameNumber=10 AND BallNumber=3))),
+    PinsDownMask INTEGER NOT NULL CHECK(typeof(PinsDownMask)='integer' AND PinsDownMask BETWEEN 0 AND 1023),
+    PRIMARY KEY(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber)
+  )`);
   // Upgrade existing b1v20 databases without removing saved league records.
   const leagueColumns = rows('PRAGMA table_info(Leagues)').map(column => column.name);
   if (!leagueColumns.includes('EndDate')) {
@@ -224,20 +287,20 @@ self.onmessage = async event => {
     } else if (!db) {
       throw new Error('The BowlingDB database is not initialized.');
     } else if (type === 'exportDatabase') {
-      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
+      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
       const tables = tableNames.map(name => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v78', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v79', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
-      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
+      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
       if (!backup || backup.format !== 'BowlingDB-JSON' || !Array.isArray(backup.tables)) throw new Error('The file is not a recognized BowlingDB export.');
       const supplied = new Map(backup.tables.map(table => [table && table.name, table]));
       if (supplied.size !== backup.tables.length) throw new Error('The backup contains duplicate table names.');
       // Older supported versions omitted one or more of these tables.
-      for (const name of ['ThrowMarks','PracticePlayOrder','MatchSubstitutes']) {
+      for (const name of ['ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails']) {
         if (!supplied.has(name)) supplied.set(name,{name,columns:rows(`PRAGMA table_info(${name})`).map(c=>c.name),rows:[]});
       }
       if (supplied.size !== expectedNames.length || expectedNames.some(name => !supplied.has(name))) throw new Error('The backup must contain all required BowlingDB tables. No data was changed.');
@@ -250,8 +313,8 @@ self.onmessage = async event => {
           if (!record || typeof record !== 'object' || Array.isArray(record) || Object.keys(record).length !== currentColumns.length || currentColumns.some(column => !Object.prototype.hasOwnProperty.call(record, column))) throw new Error(`A record in ${name} has missing or unexpected fields.`);
         }
       }
-      const deleteOrder = ['MatchSubstitutes','PracticePlayOrder','ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
-      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
+      const deleteOrder = ['PinDetails','MatchSubstitutes','PracticePlayOrder','ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
+      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
       let recordCount = 0;
       db.exec('PRAGMA foreign_keys = OFF');
       try {
@@ -507,6 +570,42 @@ self.onmessage = async event => {
         db.exec('COMMIT');
       } catch(e) {db.exec('ROLLBACK');throw e;}
       self.postMessage({id,ok:true,data:true});
+    } else if (type === 'getPinEntryContext') {
+      self.postMessage({id,ok:true,data:pinEntryContext(requestPayload)});
+    } else if (type === 'listPinDetails') {
+      const p=requestPayload;
+      self.postMessage({id,ok:true,data:rows('SELECT FrameNumber,BallNumber,PinsDownMask FROM PinDetails WHERE MatchId=? AND BowlerId=? AND GameNbr=? ORDER BY FrameNumber,BallNumber',[p.MatchId,p.BowlerId,p.GameNbr])});
+    } else if (type === 'savePinDetails') {
+      const p=requestPayload, ids=pinIdent(p), ball=Number(p.BallNumber), mask=p.PinsDownMask;
+      const rolls=Array.isArray(p.Rolls)?p.Rolls.slice():[], masks=frameMasks(ids);
+      const symbol=pinSymbol(mask,pinRack(ids[3],ball,rolls,masks));
+      rolls[ball-1]=symbol;
+      for(let i=1;i<rolls.length;i++)if(rolls[i]&&!rollKeys(ids[3],i+1,rolls).includes(rolls[i]))rolls[i]='';
+      masks.set(ball,mask);
+      const invalid=invalidPinRecords(ids[3],rolls,masks).filter(b=>b!==ball);
+      if(invalid.length&&!p.AllowInvalidate) {
+        self.postMessage({id,ok:true,data:{NeedsConfirmation:true,InvalidBalls:invalid}});return;
+      }
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        deletePinRecords(ids,invalid);
+        db.exec({sql:'INSERT INTO PinDetails VALUES (?,?,?,?,?,?) ON CONFLICT(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber) DO UPDATE SET PinsDownMask=excluded.PinsDownMask',bind:[...ids,ball,mask]});
+        db.exec('COMMIT');
+      } catch(e){try{db.exec('ROLLBACK');}catch(_){}throw e;}
+      self.postMessage({id,ok:true,data:{Symbol:symbol,Removed:invalid.length}});
+    } else if (type === 'syncPinDetails') {
+      const p=requestPayload;
+      let removed=0;
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        for(const f of p.Frames||[]){
+          const ids=pinIdent({...p,FrameNumber:f.FrameNumber});
+          const bad=invalidPinRecords(ids[3],f.Rolls||[],frameMasks(ids));
+          deletePinRecords(ids,bad);removed+=bad.length;
+        }
+        db.exec('COMMIT');
+      }catch(e){try{db.exec('ROLLBACK');}catch(_){}throw e;}
+      self.postMessage({id,ok:true,data:{Removed:removed}});
     } else if (type === 'getScoreFrameDetails') {
       const row = rows(`SELECT D.FrameNumber, D.Ball1, D.Ball2, D.Ball3, D.FrameScore
         FROM ScoreFrameDetails D JOIN Scores S ON S.ScoreId=D.ScoreId
@@ -588,12 +687,23 @@ self.onmessage = async event => {
       const gamesToSave = match.MatchType === 'P'
         ? gameNumbers.filter(gameNbr => scores.some(s => Number(s.GameNbr) === gameNbr && Number(s.Score) !== 0))
         : gameNumbers;
+      const gameMap=new Map(gamesToSave.map((g,i)=>[g,i+1]));
       const normalizedScores = [];
       gamesToSave.forEach((oldGameNbr, index) => {
-        scores.filter(s => Number(s.GameNbr) === oldGameNbr).forEach(s => normalizedScores.push({ GameNbr: index + 1, BowlerId: Number(s.BowlerId), Score: Number(s.Score), Blind: s.Blind === 'B' ? 'B' : null }));
+        scores.filter(s => Number(s.GameNbr) === oldGameNbr).forEach(s => normalizedScores.push({ GameNbr: index + 1, BowlerId: Number(s.BowlerId), Score: Number(s.Score), Blind: s.Blind === 'B' ? 'B' : null, Details:s.Details }));
       });
       db.exec('BEGIN IMMEDIATE');
       try {
+        const priorDetails = rows(`SELECT S.GameNbr, S.BowlerId, D.FrameNumber, D.Ball1, D.Ball2, D.Ball3, D.FrameScore
+          FROM ScoreFrameDetails D JOIN Scores S ON S.ScoreId=D.ScoreId WHERE S.MatchId=?`, [matchId]);
+        for(const table of ['PinDetails','ThrowMarks']) {
+          const records=rows(`SELECT * FROM ${table} WHERE MatchId=?`,[matchId]);
+          db.exec({sql:`DELETE FROM ${table} WHERE MatchId=?`,bind:[matchId]});
+          for(const r of records)if(gameMap.has(r.GameNbr)) {
+            r.GameNbr=gameMap.get(r.GameNbr);
+            db.exec({sql:`INSERT INTO ${table} VALUES (?,?,?,?,?,?)`,bind:[r.MatchId,r.BowlerId,r.GameNbr,r.FrameNumber,r.BallNumber,table==='PinDetails'?r.PinsDownMask:r.Mark]});
+          }
+        }
         if (match.MatchType === 'P') {
           db.exec(`DELETE FROM Scores
             WHERE EXISTS (SELECT 1 FROM Matches M WHERE M.MatchId=Scores.MatchId AND M.MatchType='P')
@@ -612,13 +722,16 @@ self.onmessage = async event => {
                 HAVING COUNT(*) > 0 AND SUM(CASE WHEN S2.Score <> 0 THEN 1 ELSE 0 END)=0
               )`);
         }
-        const priorDetails = rows(`SELECT S.GameNbr, S.BowlerId, D.FrameNumber, D.Ball1, D.Ball2, D.Ball3, D.FrameScore
-          FROM ScoreFrameDetails D JOIN Scores S ON S.ScoreId=D.ScoreId WHERE S.MatchId=?`, [matchId]);
         db.exec({sql:'DELETE FROM Scores WHERE MatchId=?', bind:[matchId]});
         for (const s of normalizedScores) db.exec({sql:'INSERT INTO Scores (MatchId, GameNbr, BowlerId, Score, Blind) VALUES (?, ?, ?, ?, ?)', bind:[matchId, s.GameNbr, s.BowlerId, s.Score, s.Blind]});
         for (const d of priorDetails) {
-          const replacement = rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND GameNbr=? AND BowlerId=?', [matchId, d.GameNbr, d.BowlerId])[0];
+          if(!gameMap.has(d.GameNbr))continue;
+          const replacement = rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND GameNbr=? AND BowlerId=?', [matchId, gameMap.get(d.GameNbr), d.BowlerId])[0];
           if (replacement) db.exec({sql:'INSERT OR REPLACE INTO ScoreFrameDetails (ScoreId, FrameNumber, Ball1, Ball2, Ball3, FrameScore) VALUES (?, ?, ?, ?, ?, ?)', bind:[replacement.ScoreId, d.FrameNumber, d.Ball1, d.Ball2, d.Ball3, d.FrameScore]});
+        }
+        for(const s of normalizedScores)if(s.Details?.rolls&&!priorDetails.some(d=>gameMap.get(d.GameNbr)===s.GameNbr&&d.BowlerId===s.BowlerId)){
+          const id=rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND GameNbr=? AND BowlerId=?',[matchId,s.GameNbr,s.BowlerId])[0].ScoreId;
+          writeFrameRows(id,s.Details);
         }
         db.exec('COMMIT');
       } catch (error) { try { db.exec('ROLLBACK'); } catch (_) {} throw error; }

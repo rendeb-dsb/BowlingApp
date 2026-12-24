@@ -1,6 +1,6 @@
-# BowlingDB — b1v78
+# BowlingDB — b1v79
 
-SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include eleven tables. Local drafts are recovery copies, not database exports. b1v78 adds MatchSubstitutes (BOW-001) and two partial unique indexes using IF NOT EXISTS; existing database file, OPFS VFS name, and prior tables are unchanged.
+SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include twelve tables. Local drafts are recovery copies, not database exports. b1v78 adds MatchSubstitutes (BOW-001) and two partial unique indexes using IF NOT EXISTS; b1v79 adds PinDetails using an additive CREATE TABLE IF NOT EXISTS. Existing database file, OPFS VFS name, and prior tables are unchanged.
 
 ```sql
 CREATE TABLE IF NOT EXISTS Lanes (
@@ -115,6 +115,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveSlot
 CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveBowler
     ON MatchSubstitutes(MatchId,SubstituteBowlerId) WHERE Active=1;
 
+CREATE TABLE IF NOT EXISTS PinDetails (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    BowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    GameNbr INTEGER NOT NULL CHECK(typeof(GameNbr)='integer' AND GameNbr>0),
+    FrameNumber INTEGER NOT NULL CHECK(typeof(FrameNumber)='integer' AND FrameNumber BETWEEN 1 AND 10),
+    BallNumber INTEGER NOT NULL CHECK(typeof(BallNumber)='integer' AND (BallNumber BETWEEN 1 AND 2 OR (FrameNumber=10 AND BallNumber=3))),
+    PinsDownMask INTEGER NOT NULL CHECK(typeof(PinsDownMask)='integer' AND PinsDownMask BETWEEN 0 AND 1023),
+    PRIMARY KEY(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber)
+);
+
 ```
 
 ## Legacy migrations
@@ -141,7 +151,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveBowler
 - Substitution change is transactional: validate current outgoing identity and candidate; upsert valid changed/outgoing scores under the actual outgoing BowlerId; deactivate former mapping; activate chosen new mapping if any. Blank score does not delete stored data. When a new score record is created, an available local throw draft is imported into ScoreFrameDetails; existing authoritative frame details aren't overwritten by score saves.
 - Match score saving uses upsert by (MatchId, GameNbr, BowlerId) for the eight current participants, preserving ScoreId and details. Inactive/original/substitute historical scores and marks are not deleted. Practice saves retain existing all-zero cleanup/renumbering behavior.
 - Active substitute assignments become inactive if Match is changed to Practice; explicit cascading match deletion removes all records belonging to that match, including substitutions. Normal database updates do not clear data.
-- Exports contain eleven tables. Import accepts previous eight-, nine-, ten-table structures, creating empty tables for missing legacy additions. Import validation rejects active substitutions in Practice and checks FKs and unique constraints. Existing localStorage and OPFS keys remain unchanged.
+- Exports now contain twelve tables. Import accepts previous eight-, nine-, ten-, eleven-table structures, creating empty tables for missing legacy additions. Import validation rejects active substitutions in Practice and checks FKs and unique constraints. Existing localStorage and OPFS keys remain unchanged.
 
 ## BOW-002 — Prior score display preference
 LocalStorage key `bowling-show-prior-game-scores` (1/0). Prior frame values originate in existing ScoreFrameDetails by MatchId, GameNbr and actual BowlerId; local detail recovery copy used if no DB frame rows. Overall total falls back to existing Scores value when needed. Display-only, no new score columns or modification to prior game records.
+
+## BOW-005 — PinDetails
+- Composite identity: MatchId + actual BowlerId + GameNbr + FrameNumber + BallNumber. Date is obtained by joining Matches; it is not duplicated. Foreign keys cascade on match or bowler deletion (subject to existing restrictions on deleting bowlers with Scores).
+- PinsDownMask is a required integer 0–1023. Pin n occupies bit (n-1); e.g. pins 7 and 10 = 64+512 = 576. 0 is an explicitly recorded gutter/zero throw; absent row = no pin positions recorded. 1023 = all ten pins. Second/third throws store only newly downed pins; previously knocked pins are excluded. Use the rack reset rules for tenth-frame bonus balls.
+- PinDetails references match and bowler independently of ScoreId so individual throws can be saved during play before a total score is saved. PinDetails are included in every database export; legacy exports lack this table and import with it empty. Import still replaces existing records in a transaction and checks foreign keys, unique keys, and column/range constraints.
+- Save validates the mask against the legal rack derived from the existing roll card and recorded prior throw, upserts on the composite key, and returns the standard score symbol. Cancel does not invoke save. A manually changed/cleared roll invalidates incompatible pin records in that frame; earlier pin-position corrections that invalidate later pin records require confirmation.
+- Existing aggregate scores with no recorded exact pin positions are not retroactively inferred, except when all or none of the pins are known. On reopening an unsaved card after backup restore, known pin masks can restore blank roll symbols when the preceding rack can be determined; unresolved manually entered predecessor rolls still require entry. Existing local draft behavior remains in place until an overall score is saved.
+- Practice saves preserve and normalize ScoreFrameDetails, PinDetails and ThrowMarks using the same old-to-new game numbering. Explicit all-zero placeholder deletion for the current session discards that game's associated data. No changes to other sessions' pin history; regular Match saves don't move or delete pin records. Pin view preference: localStorage key bowling-pin-view, values 0/1/2.

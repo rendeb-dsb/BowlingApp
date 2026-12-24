@@ -1,10 +1,17 @@
-Bowling PWA — Build 1 Version 78 (b1v78)
+Bowling PWA — Build 1 Version 79 (b1v79)
 
-CURRENT BUILD — based on b1v77
+CURRENT BUILD — based on b1v78
+BOW-004/005/006 Pin Details
+- Open a bowler Details card, select a legal throw, then tap the two-line Pin Details key in place of backspace. No automatic launch and no checkbox.
+- Switch views using the slider (Top-down, Elevated 3D, Lane view). Tap numbered pins to toggle white/red. Already-down pins are muted and locked. The selected view is remembered.
+- Cancel leaves scores and pins untouched. Done saves actual newly knocked pins and returns the score symbol to the selected throw using normal advancement. For a partial preceding throw with unknown exact pin locations, record that prior throw first.
+- New PinDetails table is additive; backups contain twelve tables. Previous eight through eleven table backups still import. Existing pin marks, scores, substitutes and settings remain.
+
+RETAINED b1v78 FEATURES
 BOW-001 Substitute bowlers (regular Matches only)
 - The centered S checkbox is immediately before B. Choose a single active bowler not already in either roster or currently substituting in this match. Cancel leaves it unchanged. Unchecking returns the original bowler. The substitute occupies the original roster slot; permanent team membership is unaffected.
 - Substitution is saved immediately, together with any valid new or edited scores of the outgoing bowler, to avoid dropping them when the row changes. Blank cells do not delete saved scores. Invalid nonblank outgoing scores block the change until corrected. Existing Scores, ScoreIds, frame details and throw marks remain under the person who actually bowled, including after another Scores Save. To view an inactive substitute's retained scores in the grid, reselect that substitute in the same match.
-- MatchSubstitutes stores active and historical selections; the database exports eleven tables. Eight-, nine- and ten-table legacy backups are still supported. Active substitutes inherit their slot's rotation eligibility.
+- MatchSubstitutes stores active and historical selections; the database now exports twelve tables. Eight-, nine-, ten- and eleven-table legacy backups are still supported. Active substitutes inherit their slot's rotation eligibility.
 BOW-002 Prior scores on Details
 - The Show prior game scores checkbox to the right of Game persists locally across bowlers and sessions (initially off). Game 1: no extra rows. Game 2: one row. Game 3: two rows, etc. Read-only prior cumulative frame totals appear directly below the current game, aligned in the same horizontal scrolling table; prior games are marked G1/G2/etc in the total column. Missing frame details stay blank; known overall totals may still appear.
 - Removed the internal horizontal separation and extra vertical space between throws and totals. Existing marking and keypad behavior remain.
@@ -14,8 +21,8 @@ BOW-003 Details focus
 INSTALL/UPDATE
 1. Export a safety backup from the current Bowling app if desired.
 2. Extract this ZIP and upload/replace its contents in the SAME GitHub Pages Bowling directory. The tests folder is optional for deployment.
-3. After GitHub Pages publishes, close/reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v78. If needed, use ?test=78 once.
-4. Do not clear cookies, browser storage or site data. b1v77's cache isolation rules remain in effect. The external SQLite WASM dependency may require an Internet connection.
+3. After GitHub Pages publishes, close/reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v79. If needed, use ?test=79 once.
+4. Do not clear cookies, browser storage or site data. existing cache isolation rules remain in effect. The external SQLite WASM dependency may require an Internet connection.
 5. See TESTS.md and TEST-RESULTS.md for checks and remaining Android tests.
 
 HISTORICAL NOTES (superseded by current build notes where they differ)

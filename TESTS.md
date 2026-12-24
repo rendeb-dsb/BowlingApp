@@ -1,7 +1,7 @@
 # Regression checklist
 - Install/update PWA; confirm banner, cache, data persistence after restart.
 - CRUD all management tables; verify validation, order, filters and match deletion cascades.
-- Export/import eleven tables; reject malformed backups without losing records; import older backup.
+- Export/import twelve tables; reject malformed backups without losing records; import older backup.
 - Score entry: averages, blind flags, draft recovery, focus, both tab orders.
 - Details: perfect game, all spares, open frames, tenth bonus, legal keypad, mark persistence, game selection, scroll and key feedback.
 - Rotation: four eligible bowlers, wrap, exclude blind/opposition, both modes; verify 3-second spinner and cancellation.
@@ -13,7 +13,7 @@
 
 
 ## b1v77 focused regression
-- Upload to the same Bowling GitHub Pages directory without clearing site data. Close/reopen or refresh; verify b1v78 in banner and Settings, all pre-existing records and preferences.
+- Upload to the same Bowling GitHub Pages directory without clearing site data. Close/reopen or refresh; verify b1v79 in banner and Settings, all pre-existing records and preferences.
 - Open Bowling, Usage and Uno in sequence (and from their standalone installed launchers). Update one and verify others still show their own content and version. Cache inspection: only obsolete caches with the precise Bowling scope/version prefix may be removed. Legacy caches remain.
 - With optional artwork/icon temporarily unavailable in a staging copy, verify install/activation still succeeds. Restore optional assets and verify fresh requests load them. Never use staging data instead of production data.
 - Online cache-busting URL and standalone URL should return the latest version. Offline exact app shell/worker requests may use this app's own cache; other apps and third-party resources are not intercepted. SQLite CDN may still require internet.
@@ -29,3 +29,9 @@
 - BOW-002: on Game 1 toggled on shows no prior lines; Game 2 shows prior one, Game 3 prior two. Verify each cumulative total from actual same bowler and session, including when switching to a substitute. Confirm read-only boxes ignore keypad and scroll horizontally in sync. Toggle off immediately removes rows. Reopen app and switch bowler; preference retained. Check incomplete prior details, zero score, and total fallback. Confirm compact scorecard and visibility of scoring pad on Samsung phone.
 - BOW-003: create partially entered cards at different frames for two bowlers. Header Next and Prev must scan destination card (same game), not reuse previous frame. Verify first throw, blank/open/spare, regular strike, ninth strike into tenth, tenth strike bonus 2/3, tenth spare bonus, completed open tenth and completed tenth strike. Return from Settings/reopen/focus and verify active frame visible. Keypad Prev backs up a legal throw without deleting; existing three-second auto rotation remains.
 - All b1v77 checks still apply: scoped caches, saved Practice Play Order, database/setting preservation, previous layout and scoring behavior.
+
+## b1v79 numbered acceptance tests (Samsung Android)
+- BOW-004: From any bowler Details screen, choose a throw and press Pin Details. Verify bowler name, game, frame, ball, correct numbering (7–10 back row, 4–6, 2–3, 1 front). Switch between all three views with slider; selected pins and counts remain unchanged. Tap pin to toggle down and back. Verify selection of view persists after reopening. Check all sizes on phone portrait/landscape, confirm Done and Cancel remain reachable. Temporarily omit one sprite to check numbered fallback and service-worker install.
+- BOW-005: Record nine pins in ball 1; expect 9. Open ball 2; expect only the single remaining pin enabled. Tap it; expect /. Verify zero-pin Done yields -, strike yields X on fresh rack, and spare on a prior zero throw yields /. For tenth frame test X/X/X, X/8/2 (second throw after strike, third shares that second rack), 8//X, open frame no bonus. Verify unknown numeric predecessor shows instruction; record earlier mask first. Confirm same mask on reopening; different bowler/game/date isolated. Verify explicit zero record vs absent. Export twelve tables and import, check exact masks. Legacy b1v78 and earlier backup import, invalid masks/FKs rejected, match deletion cascades. Practice all-zero placeholder cleanup maps pin records to correct remaining game numbers. Test substitute uncheck/reselect and score save without deleting original/substitute pins.
+- BOW-006: No checkbox or automatic navigation; empty or nonempty throw selection remains on Details until Pin Details key pressed. Select nonempty ball, toggle several pins, Cancel; verify previous value and persisted mask unchanged, same throw selected. Done should update the selected cell and run normal score calculation, throw progression, three-second rotation when appropriate. Reopen pin screen in same throw using keypad Prev. Correct earlier pin positions; if later pin records incompatible, No retains old records and Yes removes only incompatible later masks. Manual correction and Clear invalidate inconsistent masks in affected frames. Blind score-pattern replication does not invent pin positions. Check prior-game score toggle and existing marks/Next/Prev still work.
+- Keep b1v78 as upgrade baseline; no clear-site-data operation. Run `node tests/build-check.cjs /path/to/b1v78/sqlite-worker.js` with Node 22.13+ for fixture-based automated checks.
