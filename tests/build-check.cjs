@@ -9,11 +9,11 @@ let n=0;function check(value,msg){assert.ok(value,msg);n++;}
 function same(a,b,msg){assert.deepEqual(JSON.parse(JSON.stringify(a)),JSON.parse(JSON.stringify(b)),msg);n++;}
 async function cacheTests(){
  const base='https://example.github.io', scope=base+'/bowling/', prefix='bowling-pwa:'+encodeURIComponent(scope)+':';
- const current=prefix+'b1v78', old=prefix+'b1v77';
+ const current=prefix+'b1v79', old=prefix+'b1v78';
  const foreign=['bowling-b1v76','usage-pwa:'+encodeURIComponent(base+'/usage/')+':b1v24','uno-pwa:'+encodeURIComponent(base+'/uno/')+':b1v32','bowling-pwa:'+encodeURIComponent(base+'/other-bowling/')+':b1v76',prefix+'notes'];
  const store=new Map([old,...foreign].map(k=>[k,new Map([[scope+'index.html','foreign:'+k]])]));
  const logs={opened:[],deleted:[],requests:[],claimed:0,skip:0};
- let offline=false, revision='78', shouldRedirect=false;
+ let offline=false, revision='79', shouldRedirect=false;
  const events={};
  class Req{constructor(url,options={}){this.url=url;this.method=options.method||'GET';this.options=options;}}
  const res=(url,body,ok=true,redirected=false)=>({url,body,ok,redirected,clone(){return res(url,body,ok,redirected);}});
@@ -46,9 +46,9 @@ async function cacheTests(){
  check(store.get(current).has(scope+'sqlite-worker.js'));check(logs.requests.every(([,mode])=>mode==='reload'));
  for(const url of [base+'/usage/index.html',scope+'nested/index.html',scope+'service-worker.js',scope+'unknown.js','https://cdn.jsdelivr.net/index.mjs',base+'/bowling-other/index.html'])check(dispatch(url)===undefined,'excluded '+url);
  check(dispatch(scope+'index.html','POST')===undefined);
- revision='fresh';const nav=await dispatch(scope+'?test=78');check(nav.body.startsWith('fresh:'));check(store.get(current).get(scope).body.startsWith('fresh:'));
- const worker=await dispatch(scope+'sqlite-worker.js?v=b1v78');check(worker.body.startsWith('fresh:'));check(logs.requests.at(-1)[1]==='no-store');
- shouldRedirect=true;const redirect=await dispatch(scope+'index.html?redirect');check(redirect.redirected);check(store.get(current).get(scope+'index.html').body.startsWith('78:'));
+ revision='fresh';const nav=await dispatch(scope+'?test=79');check(nav.body.startsWith('fresh:'));check(store.get(current).get(scope).body.startsWith('fresh:'));
+ const worker=await dispatch(scope+'sqlite-worker.js?v=b1v79');check(worker.body.startsWith('fresh:'));check(logs.requests.at(-1)[1]==='no-store');
+ shouldRedirect=true;const redirect=await dispatch(scope+'index.html?redirect');check(redirect.redirected);check(store.get(current).get(scope+'index.html').body.startsWith('79:'));
  offline=true;check((await dispatch(scope+'?test=offline')).body===nav.body);check((await dispatch(scope+'sqlite-worker.js?v=offline')).body===worker.body);
  await assert.rejects(dispatch(missing));n++;check(logs.opened.every(k=>k===current));
  console.log('Cache lifecycle/fetch assertions:',n);
@@ -71,7 +71,7 @@ async function dbTests(){
  const raw=new DatabaseSync(':memory:');
  const current=fs.readFileSync(path.join(root,'sqlite-worker.js'),'utf8');
  // Use unmodified prior build schema and API to create a real SQLite fixture.
- const baseline=fs.readFileSync(path.resolve(process.argv[2] || '../base77/sqlite-worker.js'),'utf8');
+ const baseline=fs.readFileSync(path.resolve(process.argv[2] || '../base78/sqlite-worker.js'),'utf8');
  const prior=await worker(raw,baseline);await prior('init');
  raw.exec(`INSERT INTO Lanes(LaneId,Name,"Order") VALUES(1,'Test Lanes',1);
  INSERT INTO Leagues(LeagueId,LeagueName,Location) VALUES(1,'Test League',1);
@@ -84,11 +84,13 @@ async function dbTests(){
  INSERT INTO ScoreFrameDetails(ScoreId,FrameNumber,Ball1,Ball2,FrameScore) VALUES(1,1,'9','/',15);
  INSERT INTO ThrowMarks(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber,Mark) VALUES(1,1,1,1,1,'seven-pin');`);
  await prior('savePracticePlayOrder',{MatchId:2,Entries:[{BowlerId:1,PlayOrder:4},{BowlerId:2,PlayOrder:3},{BowlerId:3,PlayOrder:2},{BowlerId:4,PlayOrder:1}]});
+ // Retain a historical substitute assignment through migration.
+ raw.exec("INSERT INTO MatchSubstitutes VALUES(3,1,9,0)");
  const before=await prior('exportDatabase');
  const call=await worker(raw,current);await call('init');
  let exported=await call('exportDatabase');
- same(exported.tables.slice(0,10),before.tables,'migration preserves all original rows including prior play order');
- same(exported.tables[10].rows,[]);
+ same(exported.tables.slice(0,11),before.tables,'migration preserves all original rows including prior play order');
+ same(exported.tables[11].rows,[]);
  const entries=[{BowlerId:1,PlayOrder:3},{BowlerId:2,PlayOrder:4},{BowlerId:3,PlayOrder:1},{BowlerId:4,PlayOrder:2}];
  await call('savePracticePlayOrder',{MatchId:1,Entries:entries});
  const sorted=entries.slice().sort((a,b)=>a.PlayOrder-b.PlayOrder);
@@ -100,9 +102,9 @@ async function dbTests(){
  const reopen=await worker(raw,current);await reopen('init');same(await reopen('getPracticePlayOrder',{MatchId:1}),sorted);
  exported=await reopen('exportDatabase');same(exported.tables.slice(0,9),before.tables.slice(0,9));
  await reopen('importDatabase',before);same(await reopen('getPracticePlayOrder',{MatchId:1}),[]);
- const nine={...before,tables:before.tables.filter(t=>t.name!=='PracticePlayOrder')};
+ const nine={...before,tables:before.tables.filter(t=>!['PracticePlayOrder','MatchSubstitutes'].includes(t.name))};
  await reopen('importDatabase',nine);same((await reopen('exportDatabase')).tables[9].rows,[]);
- const eight={...before,tables:before.tables.filter(t=>!['ThrowMarks','PracticePlayOrder'].includes(t.name))};
+ const eight={...before,tables:before.tables.filter(t=>!['ThrowMarks','PracticePlayOrder','MatchSubstitutes'].includes(t.name))};
  await reopen('importDatabase',eight);same((await reopen('exportDatabase')).tables[8].rows,[]);
  await reopen('importDatabase',exported);same(await reopen('getPracticePlayOrder',{MatchId:1}),sorted);
  same((await reopen('exportDatabase')).tables,exported.tables);
@@ -145,14 +147,65 @@ async function dbTests(){
  same((await reopen('getThrowMarks',{MatchId:3,BowlerId:9,GameNbr:1}))[0].Mark,'stacked-wood');
  const again=await setSub(1,9,1);same(again.Scores.find(x=>x.BowlerId===9&&x.GameNbr===1).Score,201);
  await setSub(2,10,2);same(await candidates(),[]);
+ const pinStart=n;
+ const entry=(FrameNumber,BallNumber,Rolls=[],BowlerId=9,GameNbr=1,MatchId=3)=>({MatchId,BowlerId,GameNbr,FrameNumber,BallNumber,Rolls});
+ const context=p=>reopen('getPinEntryContext',p);
+ const pinSave=(p,PinsDownMask,ok=true,AllowInvalidate=false)=>reopen('savePinDetails',{...p,PinsDownMask,AllowInvalidate},ok);
+ const listPins=(p={MatchId:3,BowlerId:9,GameNbr:1})=>reopen('listPinDetails',p);
+ same(await context(entry(2,1)),{AvailableMask:1023,FreshRack:true,ExistingMask:null});
+ same((await pinSave(entry(2,1),511)).Symbol,'9');
+ same(await context(entry(2,1,['9'])),{AvailableMask:1023,FreshRack:true,ExistingMask:511});
+ same(await context(entry(2,2,['9'])),{AvailableMask:512,FreshRack:false,ExistingMask:null});
+ await pinSave(entry(2,2,['9']),1,false);
+ same((await pinSave(entry(2,2,['9']),512)).Symbol,'/');
+ same((await pinSave(entry(3,1),0)).Symbol,'-');
+ same((await pinSave(entry(3,2,['-']),1023)).Symbol,'/');
+ same((await pinSave(entry(4,1),1023)).Symbol,'X');
+ await reopen('getPinEntryContext',entry(4,2,['X']),false);
+ await reopen('getPinEntryContext',entry(5,2,['6']),false);
+ await pinSave(entry(5,1),1024,false);await pinSave(entry(5,1),-1,false);await pinSave(entry(5,1),1.5,false);
+ await pinSave(entry(9,3,['X','X']),1023,false);
+ await pinSave(entry(10,3,['8','1']),1,false);
+ same((await pinSave(entry(10,1),1023)).Symbol,'X');
+ same((await pinSave(entry(10,2,['X']),255)).Symbol,'8');
+ same((await context(entry(10,3,['X','8']))).AvailableMask,768);
+ same((await pinSave(entry(10,3,['X','8']),768)).Symbol,'/');
+ same((await context(entry(10,3,['8','/']))).AvailableMask,1023);
+ same((await context(entry(10,3,['X','X']))).AvailableMask,1023);
+ // Later exact pin positions are protected until explicit confirmation.
+ const priorPins=await listPins();
+ const correction=await pinSave(entry(2,1,['9','/']),1022);
+ check(correction.NeedsConfirmation);same(correction.InvalidBalls,[2]);same(await listPins(),priorPins);
+ same((await pinSave(entry(2,1,['9','/']),1022,true,true)).Removed,1);
+ check(!(await listPins()).some(r=>r.FrameNumber===2&&r.BallNumber===2));
+ await reopen('syncPinDetails',{MatchId:3,BowlerId:9,GameNbr:1,Frames:[{FrameNumber:3,Rolls:['','']}]});
+ check(!(await listPins()).some(r=>r.FrameNumber===3));
+ same((await listPins()).find(r=>r.FrameNumber===4).PinsDownMask,1023);
+ same(await listPins({MatchId:3,BowlerId:1,GameNbr:1}),[]);
+ same(await listPins({MatchId:3,BowlerId:9,GameNbr:2}),[]);
+ // Normal score Save and unchecking a substitute do not transfer or erase pin details.
+ const savedPinRows=await listPins();await setSub(1,null,9);await reopen('saveMatchScores',{MatchId:3,Scores:scoresFor([1,10,3,4,5,6,7,8])});same(await listPins(),savedPinRows);
+ await setSub(1,9,1);
+ // Practice renumbering moves pin details and frame scores together.
+ const practicePin=entry(1,1,[],1,2,2);
+ await pinSave(practicePin,1023);
+ await reopen('saveMatchScores',{MatchId:2,Scores:[1,2].flatMap(GameNbr=>[1,2,3,4].map(BowlerId=>({GameNbr,BowlerId,Score:GameNbr===1?0:150,Blind:null,Details:GameNbr===2&&BowlerId===1?{rolls:{1:['X']},scores:{1:20}}:undefined})))});
+ same(await listPins({MatchId:2,BowlerId:1,GameNbr:1}),[{FrameNumber:1,BallNumber:1,PinsDownMask:1023}]);
+ same(await listPins({MatchId:2,BowlerId:1,GameNbr:2}),[]);
+ same((await reopen('getScoreFrameDetails',{MatchId:2,BowlerId:1,GameNbr:1}))[0].Ball1,'X');
  const backup=await reopen('exportDatabase');
- same(backup.tables.length,11);
+ same(backup.tables.length,12);
+ const withoutPins={...backup,tables:backup.tables.filter(t=>t.name!=='PinDetails')};
+ await reopen('importDatabase',withoutPins);same(await listPins(),[]);
+ const bad=JSON.parse(JSON.stringify(backup));bad.tables.find(t=>t.name==='PinDetails').rows[0].PinsDownMask=1024;
+ await reopen('importDatabase',bad,false);same(await listPins(),[]);
+ console.log('Pin database, rack rules, correction, remap and legacy import assertions:',n-pinStart);
  await reopen('importDatabase',backup);
  same((await reopen('exportDatabase')).tables,backup.tables);
  const restarted=await worker(raw,current);await restarted('init');
- check((await restarted('getMatchSubstitutes',{MatchId:3})).length===2);
+ check((await restarted('getMatchSubstitutes',{MatchId:3})).length===2);same(await restarted('listPinDetails',{MatchId:3,BowlerId:9,GameNbr:1}),savedPinRows);
  await restarted('deleteMatch',{MatchId:3});
- check(raw.prepare('SELECT COUNT(*) AS n FROM MatchSubstitutes WHERE MatchId=3').get().n===0);
+ check(raw.prepare('SELECT COUNT(*) AS n FROM MatchSubstitutes WHERE MatchId=3').get().n===0);check(raw.prepare('SELECT COUNT(*) AS n FROM PinDetails WHERE MatchId=3').get().n===0);
  check(raw.prepare('SELECT COUNT(*) AS n FROM Scores WHERE MatchId=3').get().n===0);
  console.log('Substitution and preserved-score assertions:',n-migrationCount);
  raw.close();
@@ -177,8 +230,8 @@ function uiOrderTests(){
  context.activeScoreMatchType='M';same(ids(context.rotationRoster()),[1,2]);
  check(html.indexOf('id="practiceOrderPanel"')>html.indexOf('name="scoreFillMode"') && html.indexOf('id="practiceOrderPanel"')<html.indexOf('id="scoreOrderPanel"'));
  check(html.includes("scope:'./', updateViaCache:'none'"));
- check(html.includes('sqlite-worker.js?v=b1v78'));
- check(html.includes('class="version">b1v78'));
+ check(html.includes('sqlite-worker.js?v=b1v79'));
+ check(html.includes('class="version">b1v79'));
  console.log('Combined assertions (cache + real SQLite + extracted UI order functions):',n);
 }
 async function uiNewTests(){
@@ -228,4 +281,50 @@ async function uiNewTests(){
  check(html.includes('bowling-show-prior-game-scores'));check(html.includes('Show prior game scores'));check(html.includes('data-substitute-slot'));
  console.log('Total assertions including focus, prior game rendering, lineup:',n);
 }
-(async()=>{await cacheTests();await dbTests();uiOrderTests();await uiNewTests();})().catch(e=>{console.error(e);process.exitCode=1});
+async function pinUITests(){
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const part=html.slice(html.indexOf('    var pinEntry=null;'),html.indexOf('    function capturePinRolls()'));
+ const nodes=new Map(), views=[0,1,2].map(i=>makeNode('view'+i));
+ views.forEach((v,i)=>v.dataset.pinView=String(i));
+ function makeNode(id=''){
+  const obj={id,children:[],dataset:{},style:{},className:'',disabled:false,isConnected:true,handlers:{},attrs:{},
+   focus(){},classList:{toggle(){},add(){},remove(){}},
+   setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,fn){this.handlers[k]=fn;},
+   append(...items){this.children.push(...items);},closest(sel){return sel==='[data-pin]'&&this.dataset.pin?this:null;}};
+  Object.defineProperty(obj,'innerHTML',{set(v){this.children=[];},get(){return '';}});
+  return obj;
+ }
+ const el=id=>{if(!nodes.has(id))nodes.set(id,makeNode(id));return nodes.get(id);};
+ const board=el('pinBoard'), nav=el('nav'), selected=[], calls=[], local=new Map();
+ const document={body:el('body'),getElementById:el,querySelector:s=>s==='.menu-bar'?nav:null,querySelectorAll:s=>s==='[data-pin-view]'?views:[],createElement:()=>makeNode()};
+ const input={value:'',isConnected:true},cells=[input,{value:''}];
+ const ctx=vm.createContext({document,localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},detailsLoading:false,bowlerAdvanceTimer:null,currentEntity:'ScoreDetails',detailsRenderToken:1,
+  scoreDetailsBowler:{FullName:'Test Bowler'},scoreDetailsGame:2,settingsButton:el('gear'),scoreDetailsScreen:el('scoreDetailsScreen'),
+  rollContext:()=>({frame:6,index:0,cells,keys:['X','-','1','2','3','4','5','6','7','8','9']}),
+  markIdentity:()=>({MatchId:3,BowlerId:9,GameNbr:2}),closeMenu(){},selectDetailsInput:i=>selected.push(i),renderFrameDetails(){throw Error('Unexpected render');},
+  enterDetailsKey:symbol=>selected.push(symbol),showAppConfirm(){throw Error('Unexpected confirmation');},
+  dbCall:async(type,payload)=>{calls.push([type,payload]);if(type==='getPinEntryContext')return {AvailableMask:1023,FreshRack:true,ExistingMask:null};if(type==='savePinDetails')return {Symbol:'2'};throw Error(type);}
+ });
+ vm.runInContext(part,ctx);
+ const button=pin=>board.children.flatMap(r=>r.children).find(b=>b.dataset.pin===String(pin));
+ const click=pin=>board.handlers.click({target:button(pin)});
+ await ctx.openPinDetails(input);check(ctx.currentEntity==='PinDetails');check(nav.inert);check(el('gear').disabled);
+ same(board.children.map(r=>r.children.map(b=>Number(b.dataset.pin))),[[7,8,9,10],[4,5,6],[2,3],[1]]);
+ check(el('pinDetailsTitle').textContent==='Pin Details - Test Bowler');check(el('pinThrowContext').textContent==='Game 2 · Frame 6 · Ball 1');
+ click(1);click(10);check(el('pinDownCount').textContent==='Knocked down: 2');check(button(10).attrs['aria-pressed']==='true');
+ ctx.changePinView(0);check(board.dataset.view==='top');check(button(1).attrs['aria-pressed']==='true');ctx.changePinView(2);check(board.dataset.view==='lane');check(local.get('bowling-pin-view')==='2');
+ click(10);check(el('pinDownCount').textContent==='Knocked down: 1');
+ el('cancelPinDetails').handlers.click();check(ctx.currentEntity==='ScoreDetails');check(!nav.inert);check(!el('gear').disabled);
+ check(calls.filter(c=>c[0]==='savePinDetails').length===0);check(input.value==='');
+ check(selected.at(-1)===input);
+ await ctx.openPinDetails(input);click(2);click(4);await ctx.saveSelectedPins();
+ check(calls.at(-1)[0]==='savePinDetails');check(calls.at(-1)[1].PinsDownMask===10);
+ same(selected.slice(-2),[input,'2']);check(ctx.currentEntity==='ScoreDetails');
+ ctx.dbCall=async()=>({AvailableMask:512,FreshRack:false,ExistingMask:512});
+ await ctx.openPinDetails(input);check(button(1).disabled);check(!button(10).disabled);check(el('pinReturnSymbol').textContent==='Throw: /');click(1);check(el('pinDownCount').textContent==='Knocked down: 1');
+ click(10);check(el('pinReturnSymbol').textContent==='Throw: -');el('cancelPinDetails').handlers.click();
+ check(html.includes('data-pad-key="PIN" class="key-action">Pin<br>Details'));check(!html.includes('data-pad-key="BACK"'));
+ for(const v of ['top','high','lane'])for(const state of ['up','down'])check(fs.statSync(path.join(root,'images','pin-'+v+'-'+state+'.png')).size>0);
+ console.log('Total assertions including interactive Pin Details DOM adapter:',n);
+}
+(async()=>{await cacheTests();await dbTests();uiOrderTests();await uiNewTests();await pinUITests();})().catch(e=>{console.error(e);process.exitCode=1});
