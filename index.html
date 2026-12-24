@@ -162,6 +162,7 @@
     .frame-scorecard th, .frame-scorecard td { border:1px solid #263746; text-align:center; padding:4px 2px; }
     .frame-scorecard th:nth-child(10) { width:90px; }
     .details-keypad button.key-flash { background:#17658c; color:white; }
+    .details-keypad button[data-pad-key="PIN"].has-pin-details { background-color:#ffff00; color:#111; }
     .frame-scorecard th { background:#dce8ef; font-weight:700; }
     .frame-scorecard .frame-rolls { background:#102f49; color:#fff; height:auto; vertical-align:bottom; padding:3px 2px 1px; border-bottom:0; }
     .frame-scorecard tbody tr:not(:first-child) td { border-top:0; }
@@ -281,7 +282,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v80</div>
+    <div class="version">b1v81</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -322,7 +323,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v80</strong></p>
+      <p>Application version: <strong>b1v81</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -558,7 +559,7 @@
       <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v80</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v81</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -1744,6 +1745,23 @@
       renderFrameDetails();
     }
     let activeDetailsInput = null;
+    let pinHighlightRequest=0;
+    // BOW-008: the presence of a saved row, not the number of pins, controls the indicator.
+    async function refreshPinDetailsHighlight() {
+      const request=++pinHighlightRequest;
+      const button=document.querySelector('#detailsKeypad [data-pad-key="PIN"]');
+      if(!button)return;
+      button.classList.remove('has-pin-details');
+      const input=activeDetailsInput, token=detailsRenderToken;
+      if(!input?.dataset.frameRoll||detailsLoading||currentEntity!=='ScoreDetails'||scoreDetailsScreen.style.display==='none')return;
+      const frame=Number(input.dataset.frameRoll),ball=Number(input.dataset.rollIndex)+1;
+      try {
+        const rows=await dbCall('listPinDetails',markIdentity());
+        // Ignore a late response for a different throw, card, or page.
+        if(request!==pinHighlightRequest||token!==detailsRenderToken||activeDetailsInput!==input||detailsLoading||currentEntity!=='ScoreDetails'||scoreDetailsScreen.style.display==='none')return;
+        button.classList.toggle('has-pin-details',rows.some(row=>Number(row.FrameNumber)===frame&&Number(row.BallNumber)===ball));
+      }catch(e){console.warn('Unable to check saved pin details:',e);}
+    }
     const priorScoreToggle=document.getElementById('showPriorGameScores');
     const priorScoreKey='bowling-show-prior-game-scores';
     try{priorScoreToggle.checked=localStorage.getItem(priorScoreKey)==='1';}catch(_){}
@@ -1846,6 +1864,7 @@
       revealActiveDetailsFrame(input);
       refreshDetailsMarks();
       refreshDetailsControls();
+      refreshPinDetailsHighlight();
     }
     function advanceDetailsInput() {
       const list = detailsInputsInEntryOrder();
@@ -1981,6 +2000,7 @@
     async function renderFrameDetails() {
       if (!scoreDetailsBowler) return;
       const token = ++detailsRenderToken; detailsLoading = true; activeDetailsInput = null; ++priorRowsToken;
+      refreshPinDetailsHighlight();
       document.querySelectorAll('#scoreDetailsTableWrap .prior-score-row').forEach(row=>row.remove());
       const identity=markIdentity();
       const saved = await readFrameDetailsFromDatabase(identity.BowlerId,identity.GameNbr,identity.MatchId);
@@ -1998,7 +2018,10 @@
       const scores = Array.from({length:10}, (_, i) => { const frame=i+1; return `<td class="frame-score"><input type="text" maxlength="3" readonly aria-label="Frame ${frame} score" data-frame-score="${frame}" value="${escapeHtml(saved.scores?.[frame] || '')}"></td>`; }).join('');
       const headers = Array.from({length:10}, (_,i) => `<th>${i+1}</th>`).join('');
       document.getElementById('scoreDetailsTableWrap').innerHTML = `<table class="frame-scorecard" aria-label="Ten frame scorecard"><thead><tr>${headers}<th>Total</th></tr></thead><tbody><tr>${frames}<td class="frame-total-space"></td></tr><tr>${scores}<td class="frame-score"><input type="text" maxlength="3" readonly aria-label="Game total" data-frame-total value="${escapeHtml(saved.total || '')}"></td></tr></tbody></table>`;
-      document.querySelectorAll('#scoreDetailsTableWrap input[data-frame-roll]').forEach(input => input.addEventListener('click', () => selectDetailsInput(input)));
+      document.querySelectorAll('#scoreDetailsTableWrap input[data-frame-roll]').forEach(input => {
+        input.addEventListener('focus', () => selectDetailsInput(input));
+        input.addEventListener('click', () => { if(activeDetailsInput!==input)selectDetailsInput(input); });
+      });
       calculateFrameScores();
       selectDetailsInput(nextActiveDetailsInput());
       persistFrameDetailsFromScreen();
@@ -2221,7 +2244,12 @@
     }
     function syncChangedPinRolls(before) {
       const after=capturePinRolls(),frames=Object.entries(after).filter(([f,rolls])=>JSON.stringify(rolls)!==JSON.stringify(before[f])).map(([f,Rolls])=>({FrameNumber:Number(f),Rolls}));
-      if(frames.length)dbCall('syncPinDetails',{...markIdentity(),Frames:frames}).catch(e=>showAppMessage('Unable to reconcile recorded pin positions: '+e.message));
+      if(frames.length){
+        const token=detailsRenderToken;
+        dbCall('syncPinDetails',{...markIdentity(),Frames:frames}).then(()=>{
+          if(token===detailsRenderToken&&currentEntity==='ScoreDetails')refreshPinDetailsHighlight();
+        }).catch(e=>showAppMessage('Unable to reconcile recorded pin positions: '+e.message));
+      }
     }
     function enterDetailsKey(key) {
       if (detailsLoading || bowlerAdvanceTimer) return;
@@ -2491,7 +2519,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v80', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v81', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);
