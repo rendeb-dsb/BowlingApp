@@ -9,6 +9,43 @@ function rows(sql, bind = []) {
   db.exec({ sql, bind, rowMode: 'object', callback: row => out.push(row) });
   return out;
 }
+function matchRosterIds(matchId) {
+  return rows(`SELECT DISTINCT TM.BowlerId FROM TeamMembers TM JOIN Bowlers B ON B.BowlerId=TM.BowlerId
+    WHERE TM.TeamId IN (SELECT OurTeamId FROM Matches WHERE MatchId=? UNION SELECT OppoTeamId FROM Matches WHERE MatchId=?) AND B.Active=1`,[matchId,matchId]).map(r=>Number(r.BowlerId));
+}
+function activeMatchSubstitutes(matchId, roster=matchRosterIds(matchId)) {
+  const base=new Set(roster);
+  return rows(`SELECT S.OriginalBowlerId,S.SubstituteBowlerId,B.FirstName,B.LastName,trim(B.FirstName || ' ' || B.LastName) AS FullName
+    FROM MatchSubstitutes S JOIN Bowlers B ON B.BowlerId=S.SubstituteBowlerId
+    JOIN Matches M ON M.MatchId=S.MatchId WHERE S.MatchId=? AND S.Active=1 AND M.MatchType='M'`,[matchId])
+    .filter(x=>base.has(Number(x.OriginalBowlerId))&&!base.has(Number(x.SubstituteBowlerId)));
+}
+function upsertMatchScore(matchId, s) {
+  db.exec({sql:`INSERT INTO Scores(MatchId,GameNbr,BowlerId,Score,Blind) VALUES(?,?,?,?,?)
+    ON CONFLICT(MatchId,GameNbr,BowlerId) DO UPDATE SET Score=excluded.Score,Blind=excluded.Blind`,
+    bind:[matchId,Number(s.GameNbr),Number(s.BowlerId),Number(s.Score),s.Blind==='B'?'B':null]});
+}
+function writeFrameRows(scoreId,d) {
+  const cleanRoll = value => /^[1-9X/\-]$/i.test(String(value || '')) ? String(value).toUpperCase() : null;
+  const cleanScore = value => value === '' || value == null ? null : (/^\d{1,3}$/.test(String(value)) ? Number(value) : null);
+  for(let frame=1;frame<=10;frame++){
+    const rolls=d.rolls?.[frame]||[];
+    const score=cleanScore(d.scores?.[frame]);
+    db.exec({sql:`INSERT INTO ScoreFrameDetails(ScoreId,FrameNumber,Ball1,Ball2,Ball3,FrameScore)
+      VALUES(?,?,?,?,?,?) ON CONFLICT(ScoreId,FrameNumber) DO UPDATE SET Ball1=excluded.Ball1,Ball2=excluded.Ball2,Ball3=excluded.Ball3,FrameScore=excluded.FrameScore`,
+      bind:[scoreId,frame,cleanRoll(rolls[0]),cleanRoll(rolls[1]),frame===10?cleanRoll(rolls[2]):null,score]});
+  }
+}
+function upsertMatchScoreWithDraft(matchId,s) {
+  const existing=rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND GameNbr=? AND BowlerId=?',[matchId,s.GameNbr,s.BowlerId])[0];
+  upsertMatchScore(matchId,s);
+  // Local frame drafts for *new* records become exportable without replacing
+  // existing authoritative frame details or changing the manual score.
+  if (!existing && s.Details && typeof s.Details==='object' && s.Details.rolls) {
+    const id=rows('SELECT ScoreId FROM Scores WHERE MatchId=? AND GameNbr=? AND BowlerId=?',[matchId,s.GameNbr,s.BowlerId])[0].ScoreId;
+    writeFrameRows(id,s.Details);
+  }
+}
 async function initializeOnce() {
   // Reuse the already-open database in this worker. OPFS SyncAccessHandles
   // cannot be opened twice for the same file by the same active context.
@@ -116,6 +153,17 @@ async function initializeOnce() {
     PRIMARY KEY(MatchId,BowlerId),
     UNIQUE(MatchId,PlayOrder)
   )`);
+  // BOW-001: retain history of substitutions; Active selects the current line-up.
+  db.exec(`CREATE TABLE IF NOT EXISTS MatchSubstitutes (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    OriginalBowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    SubstituteBowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    Active INTEGER NOT NULL DEFAULT 1 CHECK(Active IN (0,1)),
+    CHECK(OriginalBowlerId<>SubstituteBowlerId),
+    PRIMARY KEY(MatchId,OriginalBowlerId,SubstituteBowlerId)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveSlot ON MatchSubstitutes(MatchId,OriginalBowlerId) WHERE Active=1;
+  CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveBowler ON MatchSubstitutes(MatchId,SubstituteBowlerId) WHERE Active=1;`);
   // Upgrade existing b1v20 databases without removing saved league records.
   const leagueColumns = rows('PRAGMA table_info(Leagues)').map(column => column.name);
   if (!leagueColumns.includes('EndDate')) {
@@ -176,20 +224,20 @@ self.onmessage = async event => {
     } else if (!db) {
       throw new Error('The BowlingDB database is not initialized.');
     } else if (type === 'exportDatabase') {
-      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
+      const tableNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
       const tables = tableNames.map(name => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v77', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v78', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
-      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
+      const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
       if (!backup || backup.format !== 'BowlingDB-JSON' || !Array.isArray(backup.tables)) throw new Error('The file is not a recognized BowlingDB export.');
       const supplied = new Map(backup.tables.map(table => [table && table.name, table]));
       if (supplied.size !== backup.tables.length) throw new Error('The backup contains duplicate table names.');
-      // Previous versions omitted one or both of these tables.
-      for (const name of ['ThrowMarks','PracticePlayOrder']) {
+      // Older supported versions omitted one or more of these tables.
+      for (const name of ['ThrowMarks','PracticePlayOrder','MatchSubstitutes']) {
         if (!supplied.has(name)) supplied.set(name,{name,columns:rows(`PRAGMA table_info(${name})`).map(c=>c.name),rows:[]});
       }
       if (supplied.size !== expectedNames.length || expectedNames.some(name => !supplied.has(name))) throw new Error('The backup must contain all required BowlingDB tables. No data was changed.');
@@ -202,8 +250,8 @@ self.onmessage = async event => {
           if (!record || typeof record !== 'object' || Array.isArray(record) || Object.keys(record).length !== currentColumns.length || currentColumns.some(column => !Object.prototype.hasOwnProperty.call(record, column))) throw new Error(`A record in ${name} has missing or unexpected fields.`);
         }
       }
-      const deleteOrder = ['PracticePlayOrder','ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
-      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder'];
+      const deleteOrder = ['MatchSubstitutes','PracticePlayOrder','ThrowMarks','ScoreFrameDetails','Scores','Matches','TeamMembers','Teams','Leagues','Bowlers','Lanes'];
+      const insertOrder = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes'];
       let recordCount = 0;
       db.exec('PRAGMA foreign_keys = OFF');
       try {
@@ -223,6 +271,7 @@ self.onmessage = async event => {
             }
           }
           if (rows("SELECT P.MatchId FROM PracticePlayOrder P JOIN Matches M ON M.MatchId=P.MatchId WHERE M.MatchType<>'P'").length) throw new Error('Practice play order may only reference Practice sessions.');
+          if (rows("SELECT S.MatchId FROM MatchSubstitutes S JOIN Matches M ON M.MatchId=S.MatchId WHERE S.Active=1 AND M.MatchType<>'M'").length) throw new Error('Active substitutions may only reference regular Matches.');
           const violations = rows('PRAGMA foreign_key_check');
           if (violations.length) throw new Error(`The backup contains ${violations.length} invalid foreign-key relationship(s).`);
           db.exec('COMMIT');
@@ -372,6 +421,7 @@ self.onmessage = async event => {
           bind: [requestPayload.Location, requestPayload.LeagueId, requestPayload.Date, requestPayload.OurTeamId, requestPayload.OppoTeamId, requestPayload.MatchType, requestPayload.LanesUsed || null, requestPayload.Temp ?? null, requestPayload.Humidity ?? null, requestPayload.MatchId] });
         changes=db.changes();
         if (requestPayload.MatchType==='M') db.exec({sql:'DELETE FROM PracticePlayOrder WHERE MatchId=?',bind:[requestPayload.MatchId]});
+        else db.exec({sql:'UPDATE MatchSubstitutes SET Active=0 WHERE MatchId=?',bind:[requestPayload.MatchId]});
         db.exec('COMMIT');
       } catch(error) {try {db.exec('ROLLBACK');} catch (_) {} throw error;}
       self.postMessage({ id, ok: true, data: { MatchId: requestPayload.MatchId, changes } });
@@ -382,6 +432,42 @@ self.onmessage = async event => {
         FROM TeamMembers JOIN Bowlers ON Bowlers.BowlerId=TeamMembers.BowlerId
         WHERE TeamMembers.TeamId IN (?, ?) AND Bowlers.Active=1
         ORDER BY CASE WHEN TeamMembers.TeamId=? THEN 0 ELSE 1 END, TeamMembers."Order" IS NULL, TeamMembers."Order", Bowlers.LastName COLLATE NOCASE, Bowlers.FirstName COLLATE NOCASE, Bowlers.BowlerId`, [requestPayload.OurTeamId, requestPayload.OppoTeamId, requestPayload.OurTeamId]) });
+    } else if (type === 'getMatchSubstitutes') {
+      self.postMessage({id,ok:true,data:activeMatchSubstitutes(Number(requestPayload.MatchId))});
+    } else if (type === 'listSubstituteCandidates') {
+      const matchId=Number(requestPayload.MatchId);
+      const match=rows('SELECT MatchType FROM Matches WHERE MatchId=?',[matchId])[0];
+      if(!match || match.MatchType!=='M') throw new Error('Substitutions only apply to regular Matches.');
+      const base=matchRosterIds(matchId);
+      const excluded=new Set([...base,...activeMatchSubstitutes(matchId,base).map(x=>Number(x.SubstituteBowlerId))]);
+      const candidates=rows(`SELECT BowlerId,FirstName,LastName,trim(FirstName || ' ' || LastName) AS FullName
+        FROM Bowlers WHERE Active=1 ORDER BY LastName COLLATE NOCASE,FirstName COLLATE NOCASE,BowlerId`).filter(x=>!excluded.has(Number(x.BowlerId)));
+      self.postMessage({id,ok:true,data:candidates});
+    } else if (type === 'setMatchSubstitute') {
+      const matchId=Number(requestPayload.MatchId), original=Number(requestPayload.OriginalBowlerId);
+      const substitute=requestPayload.SubstituteBowlerId==null?null:Number(requestPayload.SubstituteBowlerId);
+      const outgoing=Number(requestPayload.OutgoingBowlerId), entries=requestPayload.OutgoingScores;
+      if(!Number.isInteger(matchId)||matchId<1||!Number.isInteger(original)||!Array.isArray(entries)||entries.length>3) throw new Error('Invalid substitution request.');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const match=rows('SELECT MatchType FROM Matches WHERE MatchId=?',[matchId])[0];
+        if(!match||match.MatchType!=='M') throw new Error('Substitutions only apply to regular Matches.');
+        const base=matchRosterIds(matchId), active=activeMatchSubstitutes(matchId,base);
+        if(!base.includes(original)) throw new Error('The original bowler is no longer on the match roster.');
+        const current=active.find(x=>Number(x.OriginalBowlerId)===original);
+        if(outgoing!==(current?Number(current.SubstituteBowlerId):original)) throw new Error('The lineup changed. Reopen Scores and try again.');
+        if(substitute!==null && (!Number.isInteger(substitute)||base.includes(substitute)||active.some(x=>Number(x.SubstituteBowlerId)===substitute)||!rows('SELECT BowlerId FROM Bowlers WHERE BowlerId=? AND Active=1',[substitute]).length)) throw new Error('Choose an active bowler who is not already on this match roster.');
+        if(new Set(entries.map(x=>x.GameNbr)).size!==entries.length||entries.some(x=>x.BowlerId!==outgoing||!Number.isInteger(x.GameNbr)||x.GameNbr<1||x.GameNbr>3||!Number.isInteger(x.Score)||x.Score<0||x.Score>300)) throw new Error('Invalid outgoing score. No changes were saved.');
+        for(const entry of entries) upsertMatchScoreWithDraft(matchId,entry);
+        // Clear obsolete or replaced active mappings without touching Scores.
+        for(const old of rows('SELECT OriginalBowlerId,SubstituteBowlerId FROM MatchSubstitutes WHERE MatchId=? AND Active=1',[matchId])){
+          if(Number(old.OriginalBowlerId)===original||!base.includes(Number(old.OriginalBowlerId))||base.includes(Number(old.SubstituteBowlerId))) db.exec({sql:'UPDATE MatchSubstitutes SET Active=0 WHERE MatchId=? AND OriginalBowlerId=? AND SubstituteBowlerId=?',bind:[matchId,old.OriginalBowlerId,old.SubstituteBowlerId]});
+        }
+        if(substitute!==null) db.exec({sql:`INSERT INTO MatchSubstitutes(MatchId,OriginalBowlerId,SubstituteBowlerId,Active) VALUES(?,?,?,1)
+          ON CONFLICT(MatchId,OriginalBowlerId,SubstituteBowlerId) DO UPDATE SET Active=1`,bind:[matchId,original,substitute]});
+        db.exec('COMMIT');
+      } catch(error) {try{db.exec('ROLLBACK');}catch(_){}throw error;}
+      self.postMessage({id,ok:true,data:{Substitutions:activeMatchSubstitutes(matchId),Scores:rows('SELECT GameNbr,BowlerId,Score,Blind FROM Scores WHERE MatchId=?',[matchId])}});
     } else if (type === 'getPracticePlayOrder') {
       self.postMessage({id,ok:true,data:rows(`SELECT P.BowlerId,P.PlayOrder FROM PracticePlayOrder P
         JOIN Matches M ON M.MatchId=P.MatchId WHERE P.MatchId=? AND M.MatchType='P' ORDER BY P.PlayOrder`,[requestPayload.MatchId])});
@@ -473,18 +559,29 @@ self.onmessage = async event => {
         if (uniqueKeys.has(key)) throw new Error('A bowler has duplicate entries for the same game.');
         uniqueKeys.add(key);
       }
-      const roster = rows(`SELECT DISTINCT TM.BowlerId FROM TeamMembers TM JOIN Bowlers B ON B.BowlerId=TM.BowlerId
-        WHERE TM.TeamId IN (SELECT OurTeamId FROM Matches WHERE MatchId=? UNION SELECT OppoTeamId FROM Matches WHERE MatchId=?) AND B.Active=1`, [matchId, matchId]).map(r=>Number(r.BowlerId));
-      const expected = [...new Set(roster)];
+      const roster = matchRosterIds(matchId);
+      const subs = match.MatchType==='M' ? new Map(activeMatchSubstitutes(matchId,roster).map(x=>[Number(x.OriginalBowlerId),Number(x.SubstituteBowlerId)])) : new Map();
+      const expected = roster.map(id=>subs.get(id)||id);
       const requiredCount = match.MatchType === 'M' ? 8 : expected.length;
-      if (match.MatchType === 'M' && expected.length !== 8) throw new Error(`A Match requires eight distinct active rostered bowlers; this roster has ${expected.length}.`);
+      if (match.MatchType === 'M' && (expected.length !== 8 || new Set(expected).size !== 8)) throw new Error(`A Match requires eight distinct active rostered bowlers; this roster has ${expected.length}.`);
       if (expected.length === 0) throw new Error('At least one active bowler must be assigned to the teams before saving scores.');
       if (scores.length !== expected.length * gameNumbers.length) throw new Error(`Enter one score for each of the ${expected.length} participating bowlers in every game.`);
       const expectedSet = new Set(expected);
-      if (scores.some(s => !expectedSet.has(Number(s.BowlerId)))) throw new Error('A score references a bowler who is not an active member of either team roster for this match.');
+      if (scores.some(s => !expectedSet.has(Number(s.BowlerId)))) throw new Error('A score references a bowler who is not in the current match lineup.');
       for (const gameNbr of gameNumbers) {
         const gameBowlers = scores.filter(s => Number(s.GameNbr) === gameNbr).map(s => Number(s.BowlerId));
         if (gameBowlers.length !== requiredCount || new Set(gameBowlers).size !== requiredCount || gameBowlers.some(id => !expectedSet.has(id))) throw new Error(`Game ${gameNbr} must contain exactly one score for each participating bowler.`);
+      }
+      if(match.MatchType==='M') {
+        // Update the current lineup only. Other bowlers' scores, ScoreIds and frame
+        // details are historical records, even if their substitution was unchecked.
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for(const s of scores) upsertMatchScoreWithDraft(matchId,s);
+          db.exec('COMMIT');
+        } catch(error) {try{db.exec('ROLLBACK');}catch(_){}throw error;}
+        self.postMessage({id,ok:true,data:{MatchId:matchId,count:scores.length}});
+        return;
       }
       // A Practice game with zero for every bowler is an unused placeholder, not a played game.
       // Remove any previously persisted all-zero Practice games, then save only played games.

@@ -1,6 +1,6 @@
-# BowlingDB — b1v77
+# BowlingDB — b1v78
 
-SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include ten tables. Local drafts are recovery copies, not database exports. b1v77 adds only PracticePlayOrder using CREATE TABLE IF NOT EXISTS; existing database file, OPFS VFS name, and other tables are unchanged.
+SQLite WASM, BowlingDB.sqlite3 in OPFS. Canonical creation SQL from worker below; existing databases are upgraded in place. JSON backups include eleven tables. Local drafts are recovery copies, not database exports. b1v78 adds MatchSubstitutes (BOW-001) and two partial unique indexes using IF NOT EXISTS; existing database file, OPFS VFS name, and prior tables are unchanged.
 
 ```sql
 CREATE TABLE IF NOT EXISTS Lanes (
@@ -102,6 +102,19 @@ CREATE TABLE IF NOT EXISTS PracticePlayOrder (
     PRIMARY KEY(MatchId,BowlerId),
     UNIQUE(MatchId,PlayOrder)
   );
+CREATE TABLE IF NOT EXISTS MatchSubstitutes (
+    MatchId INTEGER NOT NULL REFERENCES Matches(MatchId) ON DELETE CASCADE,
+    OriginalBowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    SubstituteBowlerId INTEGER NOT NULL REFERENCES Bowlers(BowlerId) ON DELETE CASCADE,
+    Active INTEGER NOT NULL DEFAULT 1 CHECK(Active IN (0,1)),
+    CHECK(OriginalBowlerId<>SubstituteBowlerId),
+    PRIMARY KEY(MatchId,OriginalBowlerId,SubstituteBowlerId)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveSlot
+    ON MatchSubstitutes(MatchId,OriginalBowlerId) WHERE Active=1;
+CREATE UNIQUE INDEX IF NOT EXISTS MatchSubstitutes_ActiveBowler
+    ON MatchSubstitutes(MatchId,SubstituteBowlerId) WHERE Active=1;
+
 ```
 
 ## Legacy migrations
@@ -120,4 +133,15 @@ CREATE TABLE IF NOT EXISTS PracticePlayOrder (
 - Stores one order per bowler and Practice session. A separate session has its own ordering; all games within that session share it.
 - Worker validates that the session is Practice and the submitted rows exactly cover its distinct active roster, using consecutive positions from 1 through the number of bowlers (at most 9). Replaces only that session's order rows inside a transaction.
 - Session deletion cascades to order records. Conversion to Match clears only that session's practice order. Existing sessions without an order use their current roster order.
-- Import inserts the new table last, deletes it first, and validates foreign keys. Legacy backups missing PracticePlayOrder and/or ThrowMarks receive empty versions of those tables; no existing database records are cleared by upgrading, as opposed to an explicitly authorized replacement import.
+- Import inserts PracticePlayOrder after its parent tables, deletes it before its parents, and validates foreign keys. Legacy backups missing PracticePlayOrder and/or ThrowMarks receive empty versions of those tables; no existing database records are cleared by upgrading, as opposed to an explicitly authorized replacement import.
+
+
+## BOW-001 — MatchSubstitutes
+- An active record maps a normal bowler slot to another active bowler who wasn't in the current regular Match roster when selected. Partial unique indexes prevent multiple active substitutes per slot or the same substitute in two slots. Inactive mappings are retained as history. No TeamMembers changes.
+- Substitution change is transactional: validate current outgoing identity and candidate; upsert valid changed/outgoing scores under the actual outgoing BowlerId; deactivate former mapping; activate chosen new mapping if any. Blank score does not delete stored data. When a new score record is created, an available local throw draft is imported into ScoreFrameDetails; existing authoritative frame details aren't overwritten by score saves.
+- Match score saving uses upsert by (MatchId, GameNbr, BowlerId) for the eight current participants, preserving ScoreId and details. Inactive/original/substitute historical scores and marks are not deleted. Practice saves retain existing all-zero cleanup/renumbering behavior.
+- Active substitute assignments become inactive if Match is changed to Practice; explicit cascading match deletion removes all records belonging to that match, including substitutions. Normal database updates do not clear data.
+- Exports contain eleven tables. Import accepts previous eight-, nine-, ten-table structures, creating empty tables for missing legacy additions. Import validation rejects active substitutions in Practice and checks FKs and unique constraints. Existing localStorage and OPFS keys remain unchanged.
+
+## BOW-002 — Prior score display preference
+LocalStorage key `bowling-show-prior-game-scores` (1/0). Prior frame values originate in existing ScoreFrameDetails by MatchId, GameNbr and actual BowlerId; local detail recovery copy used if no DB frame rows. Overall total falls back to existing Scores value when needed. Display-only, no new score columns or modification to prior game records.

@@ -4,7 +4,7 @@
 // Ownership includes both the application name and the exact registration directory.
 const SCOPE = new URL(self.registration.scope);
 const PREFIX = 'bowling-pwa:' + encodeURIComponent(SCOPE.href) + ':';
-const CACHE = PREFIX + 'b1v77';
+const CACHE = PREFIX + 'b1v78';
 const CORE = ['./', './index.html', './manifest.webmanifest', './sqlite-worker.js']
   .map(path => new URL(path, SCOPE).href);
 const OPTIONAL = ['./icons/bowling.svg', './images/bowling-home.png']

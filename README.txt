@@ -1,21 +1,22 @@
-Bowling PWA — Build 1 Version 77 (b1v77)
+Bowling PWA — Build 1 Version 78 (b1v78)
 
-CURRENT BUILD
-- Based on b1v76. Includes Usage b1v24-style app-and-scope cache isolation.
-- Service worker explicitly registers with scope "./" and updateViaCache="none".
-- Core app files are reloaded during installation; missing artwork or icons do not block activation.
-- Only the exact Bowling app files are intercepted and read from the Bowling cache. Old caches in this exact scoped namespace may be removed; unscoped legacy caches and sibling PWA caches are deliberately left alone.
-- Network-first, no-store requests and a scoped offline fallback. Redirected responses are never cached. No forced reload during active scoring.
-- Practice Play Order: from Scores or Details for a Practice session, open Settings and set the pink panel's single-digit positions, then Save. Unique consecutive order 1..N (up to nine participants). The selected order is stored by session and bowler, controls the Scores and Details roster, and is included in JSON backups; the regular Match roster is unchanged. Blind bowlers retain the existing rotation exclusion. No session selected or regular Match: panel hidden.
-- Adds PracticePlayOrder to the existing database. No existing table, database file, OPFS pool, or localStorage key is renamed or cleared.
-- JSON exports include ten tables; previous eight- and nine-table backups are compatible.
+CURRENT BUILD — based on b1v77
+BOW-001 Substitute bowlers (regular Matches only)
+- The centered S checkbox is immediately before B. Choose a single active bowler not already in either roster or currently substituting in this match. Cancel leaves it unchanged. Unchecking returns the original bowler. The substitute occupies the original roster slot; permanent team membership is unaffected.
+- Substitution is saved immediately, together with any valid new or edited scores of the outgoing bowler, to avoid dropping them when the row changes. Blank cells do not delete saved scores. Invalid nonblank outgoing scores block the change until corrected. Existing Scores, ScoreIds, frame details and throw marks remain under the person who actually bowled, including after another Scores Save. To view an inactive substitute's retained scores in the grid, reselect that substitute in the same match.
+- MatchSubstitutes stores active and historical selections; the database exports eleven tables. Eight-, nine- and ten-table legacy backups are still supported. Active substitutes inherit their slot's rotation eligibility.
+BOW-002 Prior scores on Details
+- The Show prior game scores checkbox to the right of Game persists locally across bowlers and sessions (initially off). Game 1: no extra rows. Game 2: one row. Game 3: two rows, etc. Read-only prior cumulative frame totals appear directly below the current game, aligned in the same horizontal scrolling table; prior games are marked G1/G2/etc in the total column. Missing frame details stay blank; known overall totals may still appear.
+- Removed the internal horizontal separation and extra vertical space between throws and totals. Existing marking and keypad behavior remain.
+BOW-003 Details focus
+- Upon opening a card, changing games/bowlers, returning from Settings or resuming the app, scan from frame 10 ball 3 back to the last nonblank throw; then select the next legal throw. Skip unused regular-frame strike balls, honor 10th-frame bonuses, and select the final legal ball if the card is full. The header Next and Prev use the destination bowler's own last throw, not the source bowler's frame. Scroll the active frame into view.
 
 INSTALL/UPDATE
 1. Export a safety backup from the current Bowling app if desired.
-2. Extract this ZIP and upload/replace its contents in the SAME GitHub Pages Bowling directory.
-3. After GitHub Pages publishes, close and reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v77. If needed, open the existing URL with ?test=77 and refresh once.
-4. Do not clear cookies, browser storage, or site data. External SQLite WASM remains a network dependency if not already available in the browser.
-5. See TESTS.md for device verification and TEST-RESULTS.md for actual automated results.
+2. Extract this ZIP and upload/replace its contents in the SAME GitHub Pages Bowling directory. The tests folder is optional for deployment.
+3. After GitHub Pages publishes, close/reopen the installed Bowling PWA or refresh its existing URL. The banner should read b1v78. If needed, use ?test=78 once.
+4. Do not clear cookies, browser storage or site data. b1v77's cache isolation rules remain in effect. The external SQLite WASM dependency may require an Internet connection.
+5. See TESTS.md and TEST-RESULTS.md for checks and remaining Android tests.
 
 HISTORICAL NOTES (superseded by current build notes where they differ)
 Bowling PWA b1v76

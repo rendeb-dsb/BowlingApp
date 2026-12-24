@@ -131,6 +131,12 @@
     .score-grid th:not(:first-child), .score-grid td:not(:first-child) { width: 72.5px; min-width: 72.5px; max-width: 72.5px; }
     .score-blind-cell { width: 24px !important; min-width: 24px !important; max-width: 24px !important; padding-left:0 !important; padding-right:0 !important; text-align:center !important; overflow:hidden; }
     .score-grid th.score-blind-cell { text-align:center !important; }
+    .score-grid .score-sub-cell { width:24px !important; min-width:24px !important; max-width:24px !important; padding:0 !important; text-align:center !important; }
+    .score-sub-checkbox { display:block; width:14px; height:14px; margin:0 auto; accent-color:var(--navy); }
+    #substituteChoices { display:grid; gap:3px; max-height:46dvh; overflow-y:auto; margin:8px 0 14px; }
+    #substituteChoices label { display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:1px solid #d5dfe7; }
+    #substituteChoices input { width:18px; height:18px; accent-color:var(--navy); }
+    #substituteBackdrop .app-message { max-height:88dvh; overflow-y:auto; }
     .score-blind-checkbox { display:block; width:14px; height:14px; max-width:14px; margin:0 auto; vertical-align:middle; accent-color:var(--navy); }
     .score-entry { width: 49px; max-width: 100%; box-sizing: border-box; min-height: 36px; padding: 4px; font-size: 16px; }
     .practice-order-panel { background:#f9dbe7; border:1px solid #222; border-radius:6px; padding:10px; margin:8px 0; }
@@ -152,12 +158,24 @@
     .score-details-action-row { display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
     .score-details-button { padding:4px 7px; min-height:29px; font-size:13px; white-space:nowrap; }
     #scoreDetailsTableWrap { overflow-x:auto; width:100%; }
-    .frame-scorecard { border-collapse:separate; border-spacing:2px; table-layout:fixed; min-width:800px; width:100%; }
+    .frame-scorecard { border-collapse:separate; border-spacing:2px 0; table-layout:fixed; min-width:800px; width:100%; }
     .frame-scorecard th, .frame-scorecard td { border:1px solid #263746; text-align:center; padding:4px 2px; }
     .frame-scorecard th:nth-child(10) { width:90px; }
     .details-keypad button.key-flash { background:#17658c; color:white; }
     .frame-scorecard th { background:#dce8ef; font-weight:700; }
-    .frame-scorecard .frame-rolls { background:#102f49; color:#fff; height:54px; vertical-align:top; }
+    .frame-scorecard .frame-rolls { background:#102f49; color:#fff; height:auto; vertical-align:bottom; padding:3px 2px 1px; border-bottom:0; }
+    .frame-scorecard tbody tr:not(:first-child) td { border-top:0; }
+    .frame-scorecard tbody tr:not(:last-child) td { border-bottom:0; }
+    .frame-scorecard td.frame-total-space { border-bottom:0; background:#102f49; }
+    .frame-scorecard td.frame-score { height:auto; padding:1px 2px 3px; }
+    .frame-scorecard .prior-score-row td { background:#35546a; }
+    .frame-scorecard .prior-score-row input { background:#e0e9f0; color:#172d3f; pointer-events:none; }
+    .prior-total-wrap { display:flex; align-items:center; justify-content:center; gap:2px; }
+    .prior-total-wrap input { min-width:0; }
+    .prior-game-label { font-size:10px; font-weight:700; white-space:nowrap; }
+    .prior-score-toggle { display:inline-flex; align-items:center; gap:5px; font-size:13px; white-space:nowrap; }
+    .prior-score-toggle input { width:16px; height:16px; accent-color:var(--navy); margin:0; }
+    @media(max-height:650px) { #scoreDetailsScreen .frame-scorecard .frame-rolls, #scoreDetailsScreen .frame-scorecard td.frame-score {height:auto;} #scoreDetailsScreen .frame-score input {min-height:25px;height:25px;} }
     .frame-rolls .roll-inputs { display:flex; justify-content:center; gap:2px; }
     .frame-rolls input { width:25px; min-width:0; height:30px; padding:2px; text-align:center; font-size:16px; text-transform:uppercase; border:1px solid #8da0ad; border-radius:3px; }
     .frame-rolls input:last-child { margin-right:0; }
@@ -227,7 +245,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v77</div>
+    <div class="version">b1v78</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -268,7 +286,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v77</strong></p>
+      <p>Application version: <strong>b1v78</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -453,7 +471,7 @@
     </section>
     <section class="display-screen" id="scoreDetailsScreen" aria-label="Bowler frame details">
       <div class="screen-titlebar"><h2 id="scoreDetailsTitle">Bowler Details</h2><div class="title-actions"><span id="bowlerSpinner" role="status" aria-label="Advancing to next bowler" hidden></span><button class="action-button" id="nextDetailsBowler" type="button">Next</button><button class="action-button" id="prevDetailsBowler" type="button">Prev</button><button class="action-button primary" id="backFromScoreDetailsButton" type="button">Back</button></div></div>
-      <div class="details-toolbar"><label for="detailsGameSelect">Game:</label><select id="detailsGameSelect"></select></div>
+      <div class="details-toolbar"><label for="detailsGameSelect">Game:</label><select id="detailsGameSelect"></select><label class="prior-score-toggle"><input type="checkbox" id="showPriorGameScores">Show prior game scores</label></div>
       <div id="scoreDetailsTableWrap"></div>
       <fieldset class="details-marks" id="detailsMarks">
         <legend>Mark selected throw (tap again to remove)</legend>
@@ -482,7 +500,14 @@
       <div class="app-message-actions" id="appMessageActions"><button class="action-button primary" id="appMessageOk" type="button">OK</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v77</div>
+  <div class="app-message-backdrop" id="substituteBackdrop" role="presentation">
+    <section class="app-message" role="dialog" aria-modal="true" aria-labelledby="substituteTitle">
+      <h2 id="substituteTitle">Choose substitute</h2>
+      <div id="substituteChoices" role="radiogroup" aria-labelledby="substituteTitle"></div>
+      <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
+    </section>
+  </div>
+  <div class="footer">Bowling · Initial visual prototype · b1v78</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -1288,6 +1313,8 @@
     let activeScoreMatch = null;
     let activeScoreMatchType = 'M';
     let scoreBowlers = [];
+    let originalMatchRoster = [];
+    let substituteBusy = false, substitutePicker = null;
     let scoreGameCount = 0;
     let savedScoreMap = {};
     let persistedScoreMap = {};
@@ -1295,6 +1322,110 @@
     let persistedBlindMap = {};
     let scoreDraftKey = '';
     let scoreBusy = false;
+    // Rebuild a Match lineup by slot, using the substitute's actual BowlerId
+    // for all scores/details, not the original member's ID.
+    function applyMatchSubstitutes(roster, substitutions) {
+      const byOriginal=new Map(substitutions.map(x=>[Number(x.OriginalBowlerId),x]));
+      return roster.map(b=>{
+        const sub=byOriginal.get(Number(b.BowlerId));
+        return sub ? {...b,BowlerId:Number(sub.SubstituteBowlerId),FirstName:sub.FirstName,LastName:sub.LastName,FullName:sub.FullName,
+          OriginalBowlerId:Number(b.BowlerId),OriginalFullName:b.FullName,IsSubstitute:true}
+          : {...b,OriginalBowlerId:Number(b.BowlerId),OriginalFullName:b.FullName,IsSubstitute:false};
+      });
+    }
+    function captureScoreGrid() {
+      const draft=scoreDraftData();
+      savedScoreMap={...savedScoreMap,...draft.values};
+      savedBlindMap={...savedBlindMap,...draft.blind};
+      preserveScoreDraft();
+    }
+    const substituteBackdrop=document.getElementById('substituteBackdrop');
+    const substituteChoices=document.getElementById('substituteChoices');
+    const chooseSubstitute=document.getElementById('chooseSubstitute');
+    function closeSubstitutePicker() {
+      substitutePicker=null;
+      substituteBackdrop.classList.remove('show');
+      chooseSubstitute.disabled=true;
+    }
+    document.getElementById('cancelSubstitute').addEventListener('click',closeSubstitutePicker);
+    substituteChoices.addEventListener('change',()=>{chooseSubstitute.disabled=!substituteChoices.querySelector('input:checked');});
+    chooseSubstitute.addEventListener('click',()=>{
+      const selected=substituteChoices.querySelector('input:checked');
+      const picker=substitutePicker;
+      if(!picker||!selected) return;
+      closeSubstitutePicker();
+      changeMatchSubstitute(picker.bowler,Number(selected.value),picker.matchId);
+    });
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape' && substituteBackdrop.classList.contains('show')) {
+        event.stopImmediatePropagation();closeSubstitutePicker();
+      }
+    },true);
+    async function requestSubstitute(bowler) {
+      if (substituteBusy || scoreBusy || currentEntity!=='Scores') return;
+      const matchId=activeScoreMatch;
+      substituteBusy=true;
+      try {
+        const candidates=await dbCall('listSubstituteCandidates',{MatchId:matchId});
+        if(currentEntity!=='Scores'||matchId!==activeScoreMatch)return;
+        if(!candidates.length) return showAppMessage('No eligible substitute bowlers are available.');
+        substitutePicker={bowler,matchId};
+        document.getElementById('substituteTitle').textContent='Substitute for '+bowler.OriginalFullName;
+        substituteChoices.innerHTML=candidates.map(b=>`<label><input type="radio" name="substituteBowler" value="${Number(b.BowlerId)}"><span>${escapeHtml(b.FullName)}</span></label>`).join('');
+        chooseSubstitute.disabled=true;
+        substituteBackdrop.classList.add('show');
+        substituteChoices.querySelector('input')?.focus();
+      } catch(error){showAppMessage('Unable to load substitutes: '+error.message);}
+      finally{substituteBusy=false;}
+    }
+    // Save only valid outgoing entries under the outgoing bowler's own identity.
+    // A blank never deletes a saved score. Partial unsaved frame cards remain
+    // local recovery drafts; when a score now exists their details are persisted.
+    function collectOutgoingScores(bowler) {
+      const id=Number(bowler.BowlerId), out=[];
+      const blind=savedBlindMap[String(id)]==='B'?'B':null;
+      for(let game=1;game<=scoreGameCount;game++) {
+        const key=game+':'+id, raw=String(savedScoreMap[key]??'').trim();
+        const details=readFrameDetails(id,game);
+        const text=raw==='' && !Object.prototype.hasOwnProperty.call(persistedScoreMap,key) && /^\d{1,3}$/.test(String(details.total??'')) ? String(details.total):raw;
+        if(text==='')continue;
+        if(!/^\d+$/.test(text)||!Number.isInteger(Number(text))||Number(text)>300)throw new Error('Correct the invalid score for '+bowler.FullName+' in Game '+game+' before changing the substitution.');
+        if(!Object.prototype.hasOwnProperty.call(persistedScoreMap,key) || Number(persistedScoreMap[key])!==Number(text) || (persistedBlindMap[String(id)]||null)!==blind)
+          out.push({GameNbr:game,BowlerId:id,Score:Number(text),Blind:blind,Details:details});
+      }
+      return out;
+    }
+    async function changeMatchSubstitute(bowler,substituteId,matchId=activeScoreMatch) {
+      if(substituteBusy || scoreBusy || currentEntity!=='Scores' || matchId!==activeScoreMatch || activeScoreMatchType!=='M')return;
+      substituteBusy=true;
+      const save=document.getElementById('saveScoresButton');save.disabled=true;
+      try {
+        captureScoreGrid();
+        const outgoing=collectOutgoingScores(bowler);
+        const result=await dbCall('setMatchSubstitute',{MatchId:matchId,OriginalBowlerId:Number(bowler.OriginalBowlerId),SubstituteBowlerId:substituteId,OutgoingBowlerId:Number(bowler.BowlerId),OutgoingScores:outgoing});
+        if(matchId!==activeScoreMatch||currentEntity!=='Scores')return;
+        // Re-read both affected identities from the transaction result. In
+        // particular, a blank unsaved edit must never hide an old saved score.
+        const affected=new Set([Number(bowler.BowlerId),Number(substituteId??bowler.OriginalBowlerId)]);
+        for(const id of affected){
+          for(let game=1;game<=scoreGameCount;game++){const key=game+':'+id;delete savedScoreMap[key];delete persistedScoreMap[key];}
+          delete savedBlindMap[String(id)];delete persistedBlindMap[String(id)];
+        }
+        for(const record of result.Scores)if(affected.has(Number(record.BowlerId))){
+          const key=Number(record.GameNbr)+':'+Number(record.BowlerId);
+          persistedScoreMap[key]=savedScoreMap[key]=String(record.Score);
+          if(record.Blind==='B')persistedBlindMap[String(record.BowlerId)]=savedBlindMap[String(record.BowlerId)]='B';
+        }
+        scoreBowlers=applyMatchSubstitutes(originalMatchRoster,result.Substitutions);
+        lastScoresEntryCell=null;
+        renderScoreGrid();
+        preserveScoreDraft();
+        // Keep the substitution operation separate from the final Scores Save.
+        setScoresMessage('');
+        document.getElementById('scoresStatus').textContent += ' · Lineup saved; prior scores retained.';
+      }catch(error){setScoresMessage('Unable to change substitute: '+error.message);}
+      finally{substituteBusy=false;save.disabled=false;}
+    }
     // Persist order by session, independent of the team's usual roster order.
     function applyPracticePlayOrder(bowlers, savedRows) {
       const unique = [...bowlers.filter((b,i) => bowlers.findIndex(x => Number(x.BowlerId) === Number(b.BowlerId)) === i)];
@@ -1418,7 +1549,7 @@
     }
     let lastScoresEntryCell = null;
     function restoreScoresEntryFocus() {
-      if (currentEntity !== 'Scores' || scoresScreen.style.display === 'none') return;
+      if (currentEntity !== 'Scores' || scoresScreen.style.display === 'none' || substituteBackdrop.classList.contains('show')) return;
       const target = lastScoresEntryCell?.isConnected ? lastScoresEntryCell : document.querySelector('#scoresTableWrap input.score-entry');
       if (!target) return;
       target.focus({preventScroll:false});
@@ -1434,9 +1565,19 @@
     }
     function renderScoreGrid(focusGame = null) {
       const headers = Array.from({length: scoreGameCount}, (_, i) => `<th>Game ${i+1}</th>`).join('');
-      const rowsHtml = scoreBowlers.map(bowler => { const blind = savedBlindMap[String(bowler.BowlerId)] === 'B' ? ' checked' : ''; return `<tr><td>${escapeHtml(bowler.FullName)}</td><td class="score-blind-cell"><input class="score-blind-checkbox" type="checkbox" data-blind-bowler="${Number(bowler.BowlerId)}" aria-label="Blind bowler: ${escapeHtml(bowler.FullName)}"${blind}></td>${Array.from({length: scoreGameCount}, (_, i) => scoreInputHtml(bowler, i+1)).join('')}<td class="score-average"></td></tr>`; }).join('');
+      const isMatch=activeScoreMatchType==='M';
+      const substituteCell=bowler=>isMatch?`<td class="score-sub-cell"><input class="score-sub-checkbox" type="checkbox" data-substitute-slot="${Number(bowler.OriginalBowlerId)}" aria-label="Substitute for ${escapeHtml(bowler.OriginalFullName)}"${bowler.IsSubstitute?' checked':''}></td>`:'';
+      const rowsHtml = scoreBowlers.map(bowler => { const blind = savedBlindMap[String(bowler.BowlerId)] === 'B' ? ' checked' : ''; return `<tr><td>${escapeHtml(bowler.FullName)}</td>${substituteCell(bowler)}<td class="score-blind-cell"><input class="score-blind-checkbox" type="checkbox" data-blind-bowler="${Number(bowler.BowlerId)}" aria-label="Blind bowler: ${escapeHtml(bowler.FullName)}"${blind}></td>${Array.from({length: scoreGameCount}, (_, i) => scoreInputHtml(bowler, i+1)).join('')}<td class="score-average"></td></tr>`; }).join('');
       const detailButtons = scoreBowlers.map(bowler => `<div class="score-details-action-row"><button class="action-button score-details-button" type="button" data-details-bowler="${Number(bowler.BowlerId)}">Details</button></div>`).join('');
-      document.getElementById('scoresTableWrap').innerHTML = `<div class="score-grid-with-actions"><div class="lane-list-wrap"><table class="lane-list score-grid" aria-label="Bowling scores"><thead><tr><th>Bowler</th><th class="score-blind-cell">B</th>${headers}<th>Average</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="score-details-actions"><div class="score-details-spacer"></div>${detailButtons}</div></div>`;
+      document.getElementById('scoresTableWrap').innerHTML = `<div class="score-grid-with-actions"><div class="lane-list-wrap"><table class="lane-list score-grid" aria-label="Bowling scores"><thead><tr><th>Bowler</th>${isMatch?'<th class="score-sub-cell">S</th>':''}<th class="score-blind-cell">B</th>${headers}<th>Average</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="score-details-actions"><div class="score-details-spacer"></div>${detailButtons}</div></div>`;
+      document.querySelectorAll('#scoresTableWrap input[data-substitute-slot]').forEach(input=>input.addEventListener('change',()=>{
+        const bowler=scoreBowlers.find(b=>Number(b.OriginalBowlerId)===Number(input.dataset.substituteSlot));
+        if(!bowler)return;
+        const wanted=input.checked;
+        input.checked=!!bowler.IsSubstitute;
+        if(wanted&&!bowler.IsSubstitute)requestSubstitute(bowler);
+        else if(!wanted&&bowler.IsSubstitute)changeMatchSubstitute(bowler,null);
+      }));
       document.querySelectorAll('#scoresTableWrap [data-details-bowler]').forEach(button => button.addEventListener('click', () => openBowlerFrameDetails(Number(button.dataset.detailsBowler))));
       requestAnimationFrame(() => {
         const table = document.querySelector('#scoresTableWrap .score-grid');
@@ -1496,6 +1637,7 @@
       }
     }
     function focusFirstScoreCell() {
+      if(currentEntity!=='Scores'||substituteBackdrop.classList.contains('show'))return;
       const mode = document.querySelector('input[name="scoreTabOrder"]:checked')?.value || 'row-first';
       const inputs = [...document.querySelectorAll('#scoresTableWrap input[data-bowler][data-game]')];
       if (!inputs.length) return;
@@ -1512,17 +1654,18 @@
     function frameDetailsStorageKey(bowlerId, gameNbr) {
       return `bowling-frame-details-${activeScoreMatch}-${bowlerId}-${gameNbr}`;
     }
-    function readFrameDetails(bowlerId, gameNbr) {
-      try { return JSON.parse(localStorage.getItem(frameDetailsStorageKey(bowlerId, gameNbr)) || 'null') || {}; }
+    function readFrameDetails(bowlerId, gameNbr, matchId=activeScoreMatch) {
+      try { return JSON.parse(localStorage.getItem(`bowling-frame-details-${matchId}-${bowlerId}-${gameNbr}`) || 'null') || {}; }
       catch (_) { return {}; }
     }
-    async function readFrameDetailsFromDatabase(bowlerId, gameNbr) {
-      const fallback = readFrameDetails(bowlerId, gameNbr);
+    async function readFrameDetailsFromDatabase(bowlerId, gameNbr, matchId=activeScoreMatch) {
+      const fallback = readFrameDetails(bowlerId, gameNbr,matchId);
       try {
-        const rows = await dbCall('getScoreFrameDetails', { MatchId: activeScoreMatch, BowlerId: Number(bowlerId), GameNbr: Number(gameNbr) });
+        const rows = await dbCall('getScoreFrameDetails', { MatchId: matchId, BowlerId: Number(bowlerId), GameNbr: Number(gameNbr) });
         if (!rows?.length) return fallback;
         const data = { rolls:{}, scores:{}, total:fallback.total || '' };
         rows.forEach(row => { data.rolls[row.FrameNumber] = [row.Ball1 || '', row.Ball2 || '', row.Ball3 || '']; data.scores[row.FrameNumber] = row.FrameScore == null ? '' : String(row.FrameScore); });
+        data.total=data.scores[10]??'';
         return data;
       } catch (_) { return fallback; }
     }
@@ -1532,7 +1675,7 @@
       clearTimeout(bowlerAdvanceTimer); bowlerAdvanceTimer=null;
       document.getElementById("bowlerSpinner").hidden=true;
     }
-    function openBowlerFrameDetails(bowlerId, requestedFrame = null) {
+    function openBowlerFrameDetails(bowlerId) {
       const bowler = scoreBowlers.find(item => Number(item.BowlerId) === Number(bowlerId));
       if (!bowler) return;
       scoreDetailsBowler = bowler;
@@ -1544,9 +1687,42 @@
       document.getElementById('scoreDetailsTitle').textContent = `Details - ${bowler.FullName}`;
       hideScreens(); scoreDetailsScreen.style.display = 'block'; document.body.classList.add('details-open'); window.scrollTo(0,0); document.getElementById('displayArea').scrollTop=0; currentEntity = 'ScoreDetails';
       setLanesActive(false); setBowlersActive(false); setLeaguesActive(false); setTeamsActive(false); setTeamMembersActive(false); setMatchesActive(true); closeMenu();
-      renderFrameDetails(requestedFrame);
+      renderFrameDetails();
     }
     let activeDetailsInput = null;
+    const priorScoreToggle=document.getElementById('showPriorGameScores');
+    const priorScoreKey='bowling-show-prior-game-scores';
+    try{priorScoreToggle.checked=localStorage.getItem(priorScoreKey)==='1';}catch(_){}
+    let priorRowsToken=0;
+    priorScoreToggle.addEventListener('change',()=>{
+      try{localStorage.setItem(priorScoreKey,priorScoreToggle.checked?'1':'0');}catch(_){}
+      renderPriorGameScores();
+    });
+    function priorGameRowHtml(game,card) {
+      const val=x=>x==null?'':String(x);
+      const cells=Array.from({length:10},(_,i)=>`<td class="frame-score"><input readonly tabindex="-1" type="text" aria-label="Game ${game} frame ${i+1} score" value="${escapeHtml(val(card.scores?.[i+1]))}"></td>`).join('');
+      const total=val(card.scores?.[10])||val(card.total);
+      return `<tr class="prior-score-row" data-prior-game="${game}" aria-label="Game ${game} cumulative frame scores">${cells}<td class="frame-score"><div class="prior-total-wrap"><span class="prior-game-label" aria-hidden="true">G${game}</span><input readonly tabindex="-1" type="text" aria-label="Game ${game} total" value="${escapeHtml(total)}"></div></td></tr>`;
+    }
+    async function renderPriorGameScores() {
+      const token=++priorRowsToken, detailToken=detailsRenderToken;
+      const tbody=document.querySelector('#scoreDetailsTableWrap tbody');
+      tbody?.querySelectorAll('.prior-score-row').forEach(row=>row.remove());
+      if(!tbody||!priorScoreToggle.checked||scoreDetailsGame<=1||detailsLoading||!scoreDetailsBowler)return;
+      const matchId=activeScoreMatch, bowlerId=Number(scoreDetailsBowler.BowlerId), game=scoreDetailsGame;
+      const cards=await Promise.all(Array.from({length:game-1},(_,i)=>readFrameDetailsFromDatabase(bowlerId,i+1,matchId)));
+      if(token!==priorRowsToken||detailToken!==detailsRenderToken||currentEntity!=='ScoreDetails'||!priorScoreToggle.checked||!tbody.isConnected)return;
+      tbody.insertAdjacentHTML('beforeend',cards.map((card,i)=>{
+        // A previously saved overall game score may exist without per-frame data.
+        const total=card.scores?.[10]??card.total;
+        return priorGameRowHtml(i+1,{...card,total:total!==''&&total!=null?total:savedScoreMap[(i+1)+':'+bowlerId]});
+      }).join(''));
+    }
+    function restoreDetailsThrowFocus() {
+      if(currentEntity==='ScoreDetails'&&scoreDetailsScreen.style.display!=='none'&&!detailsLoading&&!bowlerAdvanceTimer)selectDetailsInput(nextActiveDetailsInput());
+    }
+    window.addEventListener('focus',restoreDetailsThrowFocus);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)restoreDetailsThrowFocus();});
     let scoreFillMode = 'playing';
     try { if(localStorage.getItem('bowling-score-fill-mode') === 'pictures') scoreFillMode='pictures'; } catch(_) {}
     document.querySelectorAll('[name="scoreFillMode"]').forEach(r => {
@@ -1584,15 +1760,17 @@
       // total are calculated automatically from the entered rolls.
       return [...document.querySelectorAll('#scoreDetailsTableWrap [data-frame-roll]')];
     }
+    // BOW-003: derive the position from the destination bowler's card,
+    // not from the preceding bowler or the old active frame.
     function nextActiveDetailsInput() {
-      const cells = detailsInputsInEntryOrder();
-      let last = -1;
-      for (let i = cells.length - 1; i >= 0; i--) if (String(cells[i].value).trim()) { last = i; break; }
-      if (last < 0) return cells[0] || null;
-      const cell = cells[last];
-      if (cell.value.toUpperCase() === 'X' && Number(cell.dataset.frameRoll) < 10 && Number(cell.dataset.rollIndex) === 0)
-        return cells.find(el => Number(el.dataset.frameRoll) === Number(cell.dataset.frameRoll) + 1 && Number(el.dataset.rollIndex) === 0) || cell;
-      return cells[Math.min(last + 1, cells.length - 1)] || null;
+      const cells=detailsInputsInEntryOrder();
+      let last=-1;
+      for(let i=cells.length-1;i>=0;i--)if(String(cells[i].value).trim()){last=i;break;}
+      if(last<0)return cells[0]||null;
+      const next=cells.slice(last+1).find(el=>rollContext(el).keys.length);
+      // A completed tenth has no following legal ball; keep its final legal
+      // throw selected so edits are still possible (never select an unused bonus).
+      return next||cells.slice(0,last+1).reverse().find(el=>rollContext(el).keys.length)||cells[0]||null;
     }
     function revealActiveDetailsFrame(input) {
       const viewport = document.getElementById('scoreDetailsTableWrap');
@@ -1726,13 +1904,15 @@
       const totalInput = document.querySelector('#scoreDetailsTableWrap [data-frame-total]');
       if (totalInput) totalInput.value = cumulativeScores[10] == null ? '' : String(cumulativeScores[10]);
     }
-    async function renderFrameDetails(requestedFrame = null) {
+    async function renderFrameDetails() {
       if (!scoreDetailsBowler) return;
-      const token = ++detailsRenderToken; detailsLoading = true; activeDetailsInput = null;
-      const saved = await readFrameDetailsFromDatabase(scoreDetailsBowler.BowlerId, scoreDetailsGame);
+      const token = ++detailsRenderToken; detailsLoading = true; activeDetailsInput = null; ++priorRowsToken;
+      document.querySelectorAll('#scoreDetailsTableWrap .prior-score-row').forEach(row=>row.remove());
+      const identity=markIdentity();
+      const saved = await readFrameDetailsFromDatabase(identity.BowlerId,identity.GameNbr,identity.MatchId);
       let markRows;
-      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',markIdentity());}
-      catch(e){detailsLoading=false;showAppMessage('Unable to load throw markings: '+e.message);return;}
+      try {await migrateLegacyMarks(); markRows=await dbCall('getThrowMarks',identity);}
+      catch(e){if(token===detailsRenderToken&&currentEntity==='ScoreDetails'){detailsLoading=false;showAppMessage('Unable to load throw markings: '+e.message);}return;}
       if (token !== detailsRenderToken || currentEntity !== "ScoreDetails") return;
       currentThrowMarks=Object.fromEntries(markRows.map(m=>[`${m.FrameNumber}:${m.BallNumber-1}`,m.Mark]));
       detailsLoading = false;
@@ -1743,13 +1923,12 @@
       }).join('');
       const scores = Array.from({length:10}, (_, i) => { const frame=i+1; return `<td class="frame-score"><input type="text" maxlength="3" readonly aria-label="Frame ${frame} score" data-frame-score="${frame}" value="${escapeHtml(saved.scores?.[frame] || '')}"></td>`; }).join('');
       const headers = Array.from({length:10}, (_,i) => `<th>${i+1}</th>`).join('');
-      document.getElementById('scoreDetailsTableWrap').innerHTML = `<table class="frame-scorecard" aria-label="Ten frame scorecard"><thead><tr>${headers}<th>Total</th></tr></thead><tbody><tr>${frames}<td class="frame-score" rowspan="2"><input type="text" maxlength="3" readonly aria-label="Game total" data-frame-total value="${escapeHtml(saved.total || '')}"></td></tr><tr>${scores}</tr></tbody></table>`;
+      document.getElementById('scoreDetailsTableWrap').innerHTML = `<table class="frame-scorecard" aria-label="Ten frame scorecard"><thead><tr>${headers}<th>Total</th></tr></thead><tbody><tr>${frames}<td class="frame-total-space"></td></tr><tr>${scores}<td class="frame-score"><input type="text" maxlength="3" readonly aria-label="Game total" data-frame-total value="${escapeHtml(saved.total || '')}"></td></tr></tbody></table>`;
       document.querySelectorAll('#scoreDetailsTableWrap input[data-frame-roll]').forEach(input => input.addEventListener('click', () => selectDetailsInput(input)));
       calculateFrameScores();
-      const inputs = detailsInputsInEntryOrder();
-      const requested = requestedFrame == null ? [] : inputs.filter(el=>Number(el.dataset.frameRoll)===requestedFrame);
-      selectDetailsInput(requested.find(el=>!el.value && rollContext(el).keys.length) || requested[0] || nextActiveDetailsInput());
+      selectDetailsInput(nextActiveDetailsInput());
       persistFrameDetailsFromScreen();
+      renderPriorGameScores();
     }
     let currentThrowMarks = {};
     function markIdentity() {return {MatchId:activeScoreMatch,BowlerId:Number(scoreDetailsBowler.BowlerId),GameNbr:scoreDetailsGame};}
@@ -1809,7 +1988,7 @@
     }
     function rotationRoster() {
       const eligible = new Set(['paula bedner','don bedner','linda lester','rick lester']);
-      return scoreBowlers.filter(b => (activeScoreMatchType === 'P' || eligible.has(String(b.FullName).trim().replace(/\s+/g,' ').toLowerCase())) && savedBlindMap[String(b.BowlerId)] !== 'B');
+      return scoreBowlers.filter(b => (activeScoreMatchType === 'P' || eligible.has(String(b.OriginalFullName||b.FullName).trim().replace(/\s+/g,' ').toLowerCase())) && savedBlindMap[String(b.BowlerId)] !== 'B');
     }
     function rotateBowler(frame) {
       const roster=rotationRoster();
@@ -1821,9 +2000,7 @@
       bowlerAdvanceTimer=setTimeout(()=>{
         cancelBowlerAdvance();
         if(currentEntity=== "ScoreDetails" && token===detailsRenderToken) {
-          const requestedFrame = activeScoreMatchType==='P' && scoreFillMode==='playing'
-            ? (i===roster.length-1 ? Math.min(frame+1,10) : frame) : null;
-          openBowlerFrameDetails(next, requestedFrame);
+          openBowlerFrameDetails(next);
         }
       },3000);
       refreshDetailsControls();
@@ -1834,9 +2011,8 @@
       const roster=rotationRoster();
       const i=roster.findIndex(b=>Number(b.BowlerId)===Number(scoreDetailsBowler.BowlerId));
       if(i<0 || roster.length<2) return;
-      const frame=Number(activeDetailsInput?.dataset.frameRoll)||1;
       cancelBowlerAdvance(); persistFrameDetailsFromScreen();
-      openBowlerFrameDetails(roster[(i+direction+roster.length)%roster.length].BowlerId,frame);
+      openBowlerFrameDetails(roster[(i+direction+roster.length)%roster.length].BowlerId);
     }
     document.getElementById("nextDetailsBowler").addEventListener("click",()=>manualBowlerStep(1));
     document.getElementById("prevDetailsBowler").addEventListener("click",()=>manualBowlerStep(-1));
@@ -1947,9 +2123,10 @@
         if (activeScoreMatchType === 'P' && distinctBowlerCount === 0) {
           return showAppMessage('This Practice session has no active bowlers assigned through Team Members. Assign at least one active bowler to either team before entering scores.');
         }
+        originalMatchRoster=bowlers;
         scoreBowlers = activeScoreMatchType === 'P'
           ? applyPracticePlayOrder(bowlers, await dbCall('getPracticePlayOrder', {MatchId:matchId}))
-          : bowlers;
+          : applyMatchSubstitutes(bowlers,await dbCall('getMatchSubstitutes',{MatchId:matchId}));
         const records = await dbCall('listScores', { MatchId: matchId });
         savedScoreMap = {};
         savedBlindMap = {};
@@ -1995,7 +2172,7 @@
       scoreGameCount += 1; setScoresMessage(''); renderScoreGrid(scoreGameCount); preserveScoreDraft();
     });
     document.getElementById('saveScoresButton').addEventListener('click', async () => {
-      if (scoreBusy) return;
+      if (scoreBusy || substituteBusy) return;
       const values = [];
       for (const input of document.querySelectorAll('#scoresTableWrap input[data-bowler][data-game]')) {
         const raw = input.value.trim(), score = Number(raw);
@@ -2003,7 +2180,8 @@
           setScoresMessage(`Every score must be a whole number from 0 through 300. Please check ${input.getAttribute('aria-label')}.`); input.focus(); return;
         }
         const blindCheckbox = document.querySelector(`#scoresTableWrap input[data-blind-bowler="${Number(input.dataset.bowler)}"]`);
-        values.push({ GameNbr: Number(input.dataset.game), BowlerId: Number(input.dataset.bowler), Score: score, Blind: blindCheckbox?.checked ? 'B' : null });
+        values.push({ GameNbr: Number(input.dataset.game), BowlerId: Number(input.dataset.bowler), Score: score, Blind: blindCheckbox?.checked ? 'B' : null,
+          ...(activeScoreMatchType==='M'?{Details:readFrameDetails(Number(input.dataset.bowler),Number(input.dataset.game))}:{}) });
       }
       if (activeScoreMatchType === 'M' && scoreGameCount !== 3) return setScoresMessage('A Match must contain exactly three games.');
       if (values.length !== scoreBowlers.length * scoreGameCount) return setScoresMessage('Every bowler must have a score for every game.');
@@ -2045,8 +2223,8 @@
       [setLanesActive,setBowlersActive,setLeaguesActive,setTeamsActive,setTeamMembersActive,setMatchesActive].forEach((fn,i)=>fn(prev.active[i]));
       if(prev.element===scoreDetailsScreen) {
         document.body.classList.add('details-open');
-        if(detailsLoading) renderFrameDetails(Number(prev.frame)||null);
-        else {selectDetailsInput(detailsInputsInEntryOrder().find(el=>el.dataset.frameRoll===prev.frame && el.dataset.rollIndex===prev.ball)||nextActiveDetailsInput());refreshDetailsControls();}
+        if(detailsLoading) renderFrameDetails();
+        else {restoreDetailsThrowFocus();refreshDetailsControls();renderPriorGameScores();}
       } else if(prev.element===scoresScreen) {applyScoreTabIndexOrder();restoreScoresEntryFocus();}
       else if(prev.focus?.isConnected && prev.element.contains(prev.focus)) prev.focus.focus();
     });
@@ -2108,7 +2286,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v77', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v78', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);

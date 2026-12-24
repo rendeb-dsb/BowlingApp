@@ -1,16 +1,17 @@
-# b1v77 build checks
+# b1v78 build checks
 
-Baseline: Bowling b1v76; compared service-worker logic with Usage b1v24.
+Baseline: verified b1v77 ZIP. Numbered changes BOW-001, BOW-002, BOW-003.
 
 ## Passed
-- Node syntax checks: application inline JS, SQLite worker, service worker, automated test script.
-- 29 cache lifecycle/fetch assertions using simulated service-worker events and CacheStorage: same-scope cleanup, foreign and legacy cache preservation, optional asset missing, scope/allowlist, method restriction, new network responses, no-store requests, versioned worker fallback, redirect rejection, offline fallback and no global cache access.
-- 42 further assertions using real Node SQLite with the prior and current worker source via a SQLite adapter: original nine tables unchanged on migration, order validation, session independence, reopen, legacy eight/nine-table import, ten-table roundtrip, rollback on corrupt foreign key and cascade deletion.
-- 10 additional assertions for extracted UI ordering and registration/version: default order, custom order, appended members, deduplication, blind exclusion, unchanged Match rotation eligibility, pink panel position and registration/version.
-- Total: 81 automated assertions passed. No production data used.
+- Node syntax validation for application inline JS, SQLite worker, service worker, automated test script. Static HTML ID check: no duplicate IDs.
+- 29 isolated service-worker/cache assertions (simulated event, CacheStorage and fetch layer): scope ownership, older own-cache removal, foreign and legacy cache retention, optional 404, no-store network, redirect rejection and private offline fallback.
+- 46 assertions through the actual worker source with a real in-memory SQLite engine and a Node adapter, including additive migration from b1v77, preservation of existing practice orders and original nine tables, legacy eight/nine/ten-table imports, rollback and cascade.
+- 48 additional SQLite/API assertions for BOW-001: eligible candidates and forbidden selections, actual-bowler identity, outgoing valid score persistence, active roster validation, uncheck-and-resave preservation of original/substitute scores and ScoreIds, frame details/marks, reselect, independent active slots, 11-table roundtrip and cascade.
+- 10 extracted UI order/version assertions covering unchanged Practice Play Order, regular Match filtering and version registration.
+- 30 additional assertions through extracted app functions and a small DOM adapter: actual slot/rotation identity, valid/invalid/zero/blank outgoing score handling, reverse scan for empty/open/spare/strike/ninth/tenth-frame/card-complete, read-only prior rows and alignment markup, 0 value, Game 1/2/3 selection, show/hide preference wiring.
+- Total: 163 automated assertions passed. No production data used.
 - ZIP integrity verified after packaging.
 
 ## Not executed
-- Live browser service-worker integration: Chromium executable is unavailable in the build environment, so the automated cache assertions use mocks, not a real browser.
-- Device/system acceptance: Android Chrome/PWA cache updates across all apps, real SQLite WASM/OPFS, visual Settings layout, live keypad, spinner, Details navigation and wake lock.
-- See TESTS.md. Do not clear site data during device upgrade.
+- Live Android browser/PWA test, live SQLite WASM/OPFS, visual layout at actual phone dimensions, keyboard touch, full interactive substitute-picker run, service-worker activation in an actual browser. Browser engine unavailable in this workspace; automated tests use SQLite adapter and simulated DOM/cache portions, not an end-to-end Android session.
+- See TESTS.md for the step-by-step acceptance checklist. Prior rows grow with the number of games, so check keypad visibility on a small phone for sessions with many games.
