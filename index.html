@@ -299,6 +299,8 @@
     .pin-mini-rolls {display:grid;grid-template-columns:repeat(var(--balls,2),minmax(0,1fr));gap:1px;min-width:0;}
     .pin-mini-ball,.pin-mini-score {background:#fff;color:#111;min-width:0;display:grid;place-items:center;border:1px solid #8da0ad;border-radius:2px;}
     .pin-mini-current {outline:1px solid #526f80;}
+    .pin-mini-running {grid-template-rows:12px 1fr;}
+    .pin-mini-running .pin-mini-score {font-size:20px;font-weight:800;color:#009800;font-variant-numeric:tabular-nums;line-height:1;}
     .pin-board-wrap {position:relative;min-width:0;}
     #pinDetailsScreen #pinSplit {position:absolute;bottom:7px;left:7px;z-index:2;min-height:32px;min-width:54px;padding:4px 8px;font-size:13px;font-weight:700;background:#edf4f8;color:#16324f;border-color:#16324f;touch-action:manipulation;}
     #pinDetailsScreen #pinSplit[aria-pressed="true"] {background:#16324f;color:white;}
@@ -308,6 +310,7 @@
       .pin-quick-actions {grid-template-columns:37px 58px minmax(0,1fr) 45px;gap:3px;}
       #pinDetailsScreen .pin-quick-actions button {padding:5px 3px;font-size:12px;}
       .pin-mini-frame {font-size:9px;}
+      .pin-mini-running .pin-mini-score {font-size:17px;}
       .pin-record-state {font-size:10px;}
     }
     #pinAllDown {background:#16324f;color:#fff;border-color:#16324f;}
@@ -329,7 +332,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v85</div>
+    <div class="version">b1v86</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -370,7 +373,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v85</strong></p>
+      <p>Application version: <strong>b1v86</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -586,7 +589,7 @@
       <div class="pin-quick-actions">
         <button type="button" class="action-button" id="pinAllDown" aria-label="Knock down all available pins" disabled>X</button>
         <button type="button" class="action-button" id="pinMiss" aria-label="Record a zero-pin throw" disabled>Miss (−)</button>
-        <div id="pinMiniFrames" class="pin-mini-frames" aria-label="Previous game, current game and reserved frame scorecards"></div>
+        <div id="pinMiniFrames" class="pin-mini-frames" aria-label="Previous game frame, current game frame and running game score"></div>
         <span id="pinRecordState" class="pin-record-state" role="status"></span>
       </div>
       <button type="button" id="pinGapNotice" class="pin-gap-notice" hidden></button>
@@ -614,7 +617,7 @@
       <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v85</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v86</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -2330,15 +2333,29 @@
       const balls=frame===10?3:2, exists=!!card, rolls=card?.rolls?.[frame]||[];
       const scores=exists?calculateFrameScoresForRolls(card.rolls||{}).scores:{};
       const score=exists?(scores[frame]??(kind==='previous'?card.scores?.[frame]??'':'')):'';
-      const name=kind==='previous'?'Previous game':kind==='current'?'Current game':'Reserved';
+      const name=kind==='previous'?'Previous game':'Current game';
       const content=Array.from({length:balls},(_,i)=>'<span class="pin-mini-ball">'+escapeHtml(rolls[i]||'')+'</span>').join('');
       return '<div class="pin-mini-frame pin-mini-'+kind+'" aria-label="'+name+(exists?' frame '+frame:'')+'" title="'+name+'"><div class="pin-mini-heading">'+(exists?frame:'')+'</div><div class="pin-mini-rolls" style="--balls:'+balls+'">'+content+'</div><div class="pin-mini-score">'+escapeHtml(score==null?'':String(score))+'</div></div>';
     }
+    function pinRunningGameScore(card) {
+      if(!card)return null;
+      const {scores}=calculateFrameScoresForRolls(card.rolls||{});
+      // A running score is the last resolved cumulative frame total, not
+      // a guess at outstanding strike/spare bonuses or a sum across games.
+      for(let f=10;f>=1;f--)if(scores[f]!=null)return scores[f];
+      return 0;
+    }
+    function pinRunningScoreHtml(card) {
+      const total=pinRunningGameScore(card);
+      const value=total==null?'—':String(total);
+      return '<div class="pin-mini-frame pin-mini-running" aria-label="Running game score: '+value+'" title="Running game score through the last fully scored frame"><div class="pin-mini-heading">Running</div><div class="pin-mini-score">'+value+'</div></div>';
+    }
     function renderPinMiniFrames(entry) {
       const f=entry?.payload?.FrameNumber||1;
+      const current=entry&&!entry.loading&&entry.card?pinProspectiveCard(entry):null;
       document.getElementById('pinMiniFrames').innerHTML=pinMiniFrameHtml(entry?.priorCard||null,f,'previous')
-        +pinMiniFrameHtml(entry&&!entry.loading&&entry.card?pinProspectiveCard(entry):null,f,'current')
-        +pinMiniFrameHtml(null,f,'reserved');
+        +pinMiniFrameHtml(current,f,'current')
+        +pinRunningScoreHtml(current);
     }
     async function loadPinCard(bowler,game,match) {
       const id={MatchId:match,BowlerId:bowler,GameNbr:game};
@@ -2861,7 +2878,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v85', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v86', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);
