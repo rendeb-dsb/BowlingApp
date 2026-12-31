@@ -292,10 +292,26 @@
     .pin-target.image-missing {background:#fafafa;border:2px solid #9c8b72;border-radius:50%;}
     .pin-target.image-missing.is-down,.pin-target.image-missing.is-prior {background:#b82830;}
     .pin-target.image-missing img {display:none;}
-    .pin-quick-actions {display:flex;align-items:center;gap:6px;margin:3px 0 7px;}
-    #pinDetailsScreen .pin-quick-actions button {min-height:36px;min-width:58px;padding:5px 12px;font-size:15px;font-weight:700;touch-action:manipulation;}
+    .pin-quick-actions {display:grid;grid-template-columns: minmax(39px,auto) minmax(58px,auto) minmax(0,1fr) minmax(44px,65px);align-items:center;gap:4px;margin:3px 0 7px;}
+    .pin-mini-frames {min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;align-items:stretch;}
+    .pin-mini-frame {background:#102f49;border:1px solid #16324f;min-width:0;padding:1px;display:grid;grid-template-rows:12px 15px 15px;gap:1px;text-align:center;font-size:10px;line-height:1;}
+    .pin-mini-heading {background:#d5e5ee;color:#172d3f;font-weight:700;display:grid;place-items:center;}
+    .pin-mini-rolls {display:grid;grid-template-columns:repeat(var(--balls,2),minmax(0,1fr));gap:1px;min-width:0;}
+    .pin-mini-ball,.pin-mini-score {background:#fff;color:#111;min-width:0;display:grid;place-items:center;border:1px solid #8da0ad;border-radius:2px;}
+    .pin-mini-current {outline:1px solid #526f80;}
+    .pin-board-wrap {position:relative;min-width:0;}
+    #pinDetailsScreen #pinSplit {position:absolute;bottom:7px;left:7px;z-index:2;min-height:32px;min-width:54px;padding:4px 8px;font-size:13px;font-weight:700;background:#edf4f8;color:#16324f;border-color:#16324f;touch-action:manipulation;}
+    #pinDetailsScreen #pinSplit[aria-pressed="true"] {background:#16324f;color:white;}
+    #scoreDetailsTitle .details-bowler-name {color:#009800;}
+    #pinDetailsScreen .pin-quick-actions button {min-height:36px;min-width:0;padding:5px 7px;font-size:14px;font-weight:700;touch-action:manipulation;white-space:nowrap;}
+    @media(max-width:350px) {
+      .pin-quick-actions {grid-template-columns:37px 58px minmax(0,1fr) 45px;gap:3px;}
+      #pinDetailsScreen .pin-quick-actions button {padding:5px 3px;font-size:12px;}
+      .pin-mini-frame {font-size:9px;}
+      .pin-record-state {font-size:10px;}
+    }
     #pinAllDown {background:#16324f;color:#fff;border-color:#16324f;}
-    .pin-record-state {flex:1;min-width:0;font-size:12px;text-align:right;font-weight:600;color:#334957;}
+    .pin-record-state {min-width:0;font-size:11px;line-height:1.15;text-align:right;font-weight:600;color:#334957;overflow-wrap:anywhere;}
     .pin-record-state[data-state="pending"] {color:#925700;}
     .pin-record-state[data-state="recorded"] {color:#17643b;}
     .pin-gap-notice,.details-gap-notice {display:block;width:100%;text-align:left;border:1px solid #d4a24b;background:#fff4d4;color:#754600;border-radius:5px;font-size:12px;font-weight:600;padding:5px 8px;margin:0 0 5px;cursor:pointer;}
@@ -313,7 +329,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="version">b1v84</div>
+    <div class="version">b1v85</div>
     <h1>Bowling</h1>
     <button class="gear" id="settingsButton" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -354,7 +370,7 @@
     <section class="display-screen" id="statsScreen"><div class="screen-titlebar"><h2>Stats</h2></div><label>Session / game: <select id="statsGame"></select></label><div id="statsContent"></div></section>
     <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <p>Application version: <strong>b1v84</strong></p>
+      <p>Application version: <strong>b1v85</strong></p>
       <div style="background:#d5efcf;padding:10px;margin:8px 0;border-radius:6px;display:grid;gap:8px" role="radiogroup" aria-label="Score filling mode">
         <label><input type="radio" name="scoreFillMode" value="playing" checked> Fill scores while playing</label>
         <label><input type="radio" name="scoreFillMode" value="pictures"> Fill scores from pictures</label>
@@ -570,10 +586,14 @@
       <div class="pin-quick-actions">
         <button type="button" class="action-button" id="pinAllDown" aria-label="Knock down all available pins" disabled>X</button>
         <button type="button" class="action-button" id="pinMiss" aria-label="Record a zero-pin throw" disabled>Miss (−)</button>
+        <div id="pinMiniFrames" class="pin-mini-frames" aria-label="Previous game, current game and reserved frame scorecards"></div>
         <span id="pinRecordState" class="pin-record-state" role="status"></span>
       </div>
       <button type="button" id="pinGapNotice" class="pin-gap-notice" hidden></button>
-      <div id="pinBoard" class="pin-board" data-view="high" aria-label="Ten bowling pins"></div>
+      <div class="pin-board-wrap">
+        <div id="pinBoard" class="pin-board" data-view="high" aria-label="Ten bowling pins"></div>
+        <button type="button" id="pinSplit" class="action-button" aria-pressed="false" aria-label="Mark this throw as a split" disabled>Split</button>
+      </div>
       <div class="pin-counts"><span id="pinDownCount">Knocked down: 0</span><span id="pinStandingCount">Standing: 10</span><span id="pinReturnSymbol">Throw: -</span></div>
       <div class="pin-legend"><span><i class="pin-swatch"></i>Standing</span><span><i class="pin-swatch down"></i>Down this throw</span><span><i class="pin-swatch prior"></i>Already down</span></div>
       <p class="pin-help">X knocks down all available pins; tap any still standing to restore them. Miss records zero. Changing selection saves the throw; Done is only needed to save the last edited throw.</p>
@@ -594,7 +614,7 @@
       <div class="app-message-actions"><button class="action-button" id="cancelSubstitute" type="button">Cancel</button><button class="action-button primary" id="chooseSubstitute" type="button" disabled>Choose</button></div>
     </section>
   </div>
-  <div class="footer">Bowling · Initial visual prototype · b1v84</div>
+  <div class="footer">Bowling · Initial visual prototype · b1v85</div>
 
   <script>
     const actionsButton = document.getElementById('actionsButton');
@@ -1246,9 +1266,10 @@
       showAppConfirm(`Delete the selected session dated ${date} (ID ${matchId}) and all its scores, frame details and throw markings? This cannot be undone.`, async () => {
         try {
           await dbCall('deleteMatch', { MatchId: matchId });
+          for(const key of pinPhotoShown)if(key.startsWith(`bowling-photo-reminder-${matchId}-`))pinPhotoShown.delete(key);
           try {
             for (const key of Object.keys(localStorage)) {
-              if (key === `bowling-score-draft-${matchId}` || key.startsWith(`bowling-frame-details-${matchId}-`) || key.startsWith(`bowling-roll-marks-${matchId}-`)) localStorage.removeItem(key);
+              if (key === `bowling-score-draft-${matchId}` || key.startsWith(`bowling-frame-details-${matchId}-`) || key.startsWith(`bowling-roll-marks-${matchId}-`) || key.startsWith(`bowling-photo-reminder-${matchId}-`)) localStorage.removeItem(key);
             }
           } catch (_) {}
           selectedMatchId = null;
@@ -1774,7 +1795,7 @@
       const selector = document.getElementById('detailsGameSelect');
       selector.innerHTML = Array.from({length: scoreGameCount}, (_, i) => `<option value="${i+1}">Game ${i+1}</option>`).join('');
       selector.value = String(scoreDetailsGame);
-      document.getElementById('scoreDetailsTitle').textContent = `Details - ${bowler.FullName}`;
+      document.getElementById('scoreDetailsTitle').innerHTML = 'Details - <span class="details-bowler-name">'+escapeHtml(bowler.FullName)+'</span>';
       hideScreens(); scoreDetailsScreen.style.display = 'block'; document.body.classList.add('details-open'); window.scrollTo(0,0); document.getElementById('displayArea').scrollTop=0; currentEntity = 'ScoreDetails';
       setLanesActive(false); setBowlersActive(false); setLeaguesActive(false); setTeamsActive(false); setTeamMembersActive(false); setMatchesActive(true); closeMenu();
       renderFrameDetails(preferredThrow);
@@ -2219,6 +2240,14 @@
       settingsButton.disabled=locked;
     }
     function pinCount(mask) {let n=0;for(let i=0;i<10;i++)if(mask&(1<<i))n++;return n;}
+    function automaticPinMark(mask) {
+      const standing=1023^mask;
+      if(standing===64)return 'seven-pin';
+      if(standing===512)return 'ten-pin';
+      if([17,130,260].includes(standing))return 'stacked-wood';
+      if([576,608,584,616].includes(standing))return 'wide-split';
+      return null;
+    }
     function pinPreviewSymbol(mask,available,fresh) {
       if(!mask)return '-';
       return mask===available?(fresh?'X':'/'):String(pinCount(mask));
@@ -2297,15 +2326,75 @@
     function pinProspectiveRolls(entry) {
       return pinProspectiveCard(entry).rolls?.[entry.payload.FrameNumber]||entry.payload.Rolls||[];
     }
+    function pinMiniFrameHtml(card,frame,kind) {
+      const balls=frame===10?3:2, exists=!!card, rolls=card?.rolls?.[frame]||[];
+      const scores=exists?calculateFrameScoresForRolls(card.rolls||{}).scores:{};
+      const score=exists?(scores[frame]??(kind==='previous'?card.scores?.[frame]??'':'')):'';
+      const name=kind==='previous'?'Previous game':kind==='current'?'Current game':'Reserved';
+      const content=Array.from({length:balls},(_,i)=>'<span class="pin-mini-ball">'+escapeHtml(rolls[i]||'')+'</span>').join('');
+      return '<div class="pin-mini-frame pin-mini-'+kind+'" aria-label="'+name+(exists?' frame '+frame:'')+'" title="'+name+'"><div class="pin-mini-heading">'+(exists?frame:'')+'</div><div class="pin-mini-rolls" style="--balls:'+balls+'">'+content+'</div><div class="pin-mini-score">'+escapeHtml(score==null?'':String(score))+'</div></div>';
+    }
+    function renderPinMiniFrames(entry) {
+      const f=entry?.payload?.FrameNumber||1;
+      document.getElementById('pinMiniFrames').innerHTML=pinMiniFrameHtml(entry?.priorCard||null,f,'previous')
+        +pinMiniFrameHtml(entry&&!entry.loading&&entry.card?pinProspectiveCard(entry):null,f,'current')
+        +pinMiniFrameHtml(null,f,'reserved');
+    }
+    async function loadPinCard(bowler,game,match) {
+      const id={MatchId:match,BowlerId:bowler,GameNbr:game};
+      const [card,rows]=await Promise.all([readFrameDetailsFromDatabase(bowler,game,match,true),dbCall('listPinDetails',id)]);
+      return restorePinRolls(card,rows);
+    }
+    const pinPhotoShown=new Set();
+    function pinGameIsComplete(card) {
+      return !!card&&firstMissingRequiredThrow(card.rolls||{})===null&&calculateFrameScoresForRolls(card.rolls||{}).total!=='';
+    }
+    async function pinPhotoReminderDue(entry,card,wasComplete) {
+      if(wasComplete||!pinGameIsComplete(card))return null;
+      const p=entry.payload, key='bowling-photo-reminder-'+p.MatchId+'-'+p.GameNbr;
+      if(pinPhotoShown.has(key))return null;
+      try{if(localStorage.getItem(key)==='1')return null;}catch(_){}
+      // The actual lineup already includes substitutes; blind bowlers do not deliver balls.
+      const team=scoreBowlers.filter(b=>Number(b.TeamId)===Number(ourScoreTeamId)&&savedBlindMap[String(b.BowlerId)]!=='B');
+      if(!team.some(b=>Number(b.BowlerId)===p.BowlerId))return null;
+      try{
+        const others=await Promise.all(team.filter(b=>Number(b.BowlerId)!==p.BowlerId).map(b=>loadPinCard(Number(b.BowlerId),p.GameNbr,p.MatchId)));
+        return others.every(pinGameIsComplete)?key:null;
+      }catch(err){console.warn('Unable to check photo reminder',err);return null;}
+    }
+    function showPinPhotoReminder(key) {
+      if(!key||pinPhotoShown.has(key))return;
+      pinPhotoShown.add(key);try{localStorage.setItem(key,'1');}catch(_){}
+      showAppMessage('Please take a photo of the final scores.');
+    }
+    function pinAutoMark(entry) {
+      if(!entry?.context||entry.payload.BallNumber!==1||(!entry.dirty&&entry.context.ExistingMask==null))return null;
+      return automaticPinMark(entry.mask);
+    }
+    function refreshPinSplit(entry,locked) {
+      const button=document.getElementById('pinSplit');
+      const auto=pinAutoMark(entry);
+      button.disabled=locked||!entry||(entry.payload.BallNumber!==1&&entry.payload.FrameNumber!==10)||!!auto;
+      button.setAttribute('aria-pressed',String(!auto&&!!entry?.splitSelected));
+    }
+    document.getElementById('pinSplit').addEventListener('click',()=>{
+      const e=pinEntry,b=document.getElementById('pinSplit');
+      if(!e||b.disabled||e.loading||e.busy)return;
+      e.splitSelected=!e.splitSelected;
+      e.splitDirty=e.splitSelected!==(e.mark==='split');
+      refreshPinEntryStatus(e);
+    });
     function refreshPinEntryStatus(entry) {
       const state=document.getElementById('pinRecordState'),notice=document.getElementById('pinGapNotice');
       const locked=!entry?.context||entry.loading||entry.busy;
       document.getElementById('pinAllDown').disabled=locked;
       document.getElementById('pinMiss').disabled=locked;
       const recorded=entry?.context?.ExistingMask!=null||entry?.hasSavedPins;
-      const value=entry?.dirty?'Will save on switch':recorded?'Recorded':entry?.context?'Not recorded':'';
+      const pending=entry?.dirty||entry?.splitDirty;
+      const value=pending?'Will save on switch':recorded?'Recorded':entry?.context?'Not recorded':'';
       state.textContent=entry?.busy?'Saving…':entry?.loading?'Loading…':value;
-      state.dataset.state=entry?.dirty?'pending':recorded?'recorded':'';
+      state.dataset.state=pending?'pending':recorded?'recorded':'';
+      refreshPinSplit(entry,locked);renderPinMiniFrames(entry);
       const card=pinProspectiveCard(entry);
       const gap=entry&&!entry.loading?findEarlierScoreGap(card.rolls,entry.payload):null;
       notice.hidden=!gap;
@@ -2357,19 +2446,23 @@
     async function loadPinSelection(selection) {
       const s=pinSession;if(!s)return;
       const p={MatchId:s.origin.MatchId,BowlerId:Number(selection.BowlerId),GameNbr:Number(selection.GameNbr),FrameNumber:Number(selection.FrameNumber),BallNumber:Number(selection.BallNumber),Rolls:[]};
-      const e={payload:p,context:null,mask:0,initialMask:0,dirty:false,explicitRecord:false,busy:false,loading:true,hasSavedPins:false,card:null};
+      const e={payload:p,context:null,mask:0,initialMask:0,dirty:false,explicitRecord:false,busy:false,loading:true,hasSavedPins:false,card:null,priorCard:null,mark:null,splitSelected:false,splitDirty:false};
       pinEntry=e;
       document.getElementById('pinStatus').textContent='Loading pin details…';
       refreshPinPageActions(e);renderPinBoard();
       try {
         const identity={MatchId:p.MatchId,BowlerId:p.BowlerId,GameNbr:p.GameNbr};
-        const [card,rows]=await Promise.all([readFrameDetailsFromDatabase(p.BowlerId,p.GameNbr,p.MatchId,true),dbCall('listPinDetails',identity)]);
+        const previous=p.GameNbr>1?loadPinCard(p.BowlerId,p.GameNbr-1,p.MatchId).catch(err=>{console.warn('Unable to load prior frame',err);return null;}):Promise.resolve(null);
+        const [card,rows,marks,prior]=await Promise.all([readFrameDetailsFromDatabase(p.BowlerId,p.GameNbr,p.MatchId,true),dbCall('listPinDetails',identity),dbCall('getThrowMarks',identity),previous]);
         if(pinSession!==s||pinEntry!==e)return;
         e.card=restorePinRolls(card,rows);
         p.Rolls=Array.from({length:p.FrameNumber===10?3:2},(_,i)=>String(e.card.rolls?.[p.FrameNumber]?.[i]||''));
         // On a different bowler/frame the same ball may not be legal; select ball one instead.
         if(!legalRollKeys(p.FrameNumber,p.BallNumber-1,p.Rolls).length)p.BallNumber=1;
         e.hasSavedPins=rows.some(r=>Number(r.FrameNumber)===p.FrameNumber&&Number(r.BallNumber)===p.BallNumber);
+        e.priorCard=prior;
+        e.mark=marks.find(r=>Number(r.FrameNumber)===p.FrameNumber&&Number(r.BallNumber)===p.BallNumber)?.Mark||null;
+        e.splitSelected=e.mark==='split';
         const context=await dbCall('getPinEntryContext',p);
         if(pinSession!==s||pinEntry!==e)return;
         e.context=context;e.mask=context.ExistingMask??0;
@@ -2410,9 +2503,18 @@
       if(!e?.context||e.busy||e.loading||!s)return;
       e.busy=true;refreshPinPageActions(e);renderPinBoard();
       try {
+        if(e.splitDirty&&!e.dirty){
+          const r=await dbCall('savePinSplitMark',{...e.payload,ManualSplit:e.splitSelected});
+          if(pinEntry!==e||pinSession!==s)return;
+          e.mark=r.Mark??null;e.splitSelected=e.mark==='split';e.splitDirty=false;
+          document.getElementById('pinStatus').textContent='Saved.';
+          if(after)await loadPinSelection(after);
+          return;
+        }
+        const wasComplete=pinGameIsComplete(e.card);
         const symbol=pinPreviewSymbol(e.mask,e.context.AvailableMask,e.context.FreshRack);
         const card=projectPinCard(e,symbol);
-        const result=await dbCall('savePinDetails',{...e.payload,PinsDownMask:e.mask,AllowInvalidate:allowInvalidate,Details:card});
+        const result=await dbCall('savePinDetails',{...e.payload,PinsDownMask:e.mask,AllowInvalidate:allowInvalidate,Details:card,...(e.splitDirty?{ManualSplit:e.splitSelected}:{})});
         if(pinEntry!==e||pinSession!==s)return;
         if(result.NeedsConfirmation){
           e.busy=false;refreshPinPageActions(e);renderPinBoard();
@@ -2420,9 +2522,13 @@
           return;
         }
         persistPinCard(e,card,!!result.ScoreSaved);
-        e.card=card;e.hasSavedPins=true;e.initialMask=e.mask;e.dirty=false;e.explicitRecord=false;e.payload.Rolls=card.rolls[e.payload.FrameNumber].slice();
+        e.card=card;e.hasSavedPins=true;e.initialMask=e.mask;e.context.ExistingMask=e.mask;e.dirty=false;e.explicitRecord=false;e.payload.Rolls=card.rolls[e.payload.FrameNumber].slice();
+        e.mark=result.Mark??null;e.splitSelected=e.mark==='split';e.splitDirty=false;
         document.getElementById('pinStatus').textContent='Saved.';
-        if(after){await loadPinSelection(after);return;}
+        const photoKey=await pinPhotoReminderDue(e,card,wasComplete);
+        if(pinSession!==s)return;
+        if(after)await loadPinSelection(after);
+        if(pinSession===s)showPinPhotoReminder(photoKey);
       }catch(err){if(pinEntry===e)document.getElementById('pinStatus').textContent='Unable to save pin details: '+err.message;}
       finally{if(pinEntry===e){e.busy=false;refreshPinPageActions(e);renderPinBoard();}}
     }
@@ -2438,7 +2544,7 @@
     async function switchPinTarget(next) {
       const e=pinEntry,s=pinSession;
       if(!e||!s||e.loading||e.busy)return;
-      if(e.dirty){await saveSelectedPins(false,next);return;}
+      if(e.dirty||e.splitDirty){await saveSelectedPins(false,next);return;}
       await loadPinSelection(next);
     }
     document.getElementById('pinGapNotice').addEventListener('click',()=>{
@@ -2755,7 +2861,7 @@
     let requestId = 0;
     const pending = new Map();
     try {
-      worker = new Worker('./sqlite-worker.js?v=b1v84', { type: 'module' });
+      worker = new Worker('./sqlite-worker.js?v=b1v85', { type: 'module' });
       worker.onmessage = event => {
         const message = event.data || {};
         const resolve = pending.get(message.id);
@@ -2822,6 +2928,8 @@
             await ensureDatabaseReady();
             await migrateLegacyMarks();
             const result = await dbCall('importDatabase', backup);
+            pinPhotoShown.clear();
+            try{for(const key of Object.keys(localStorage))if(key.startsWith('bowling-photo-reminder-'))localStorage.removeItem(key);}catch(_){}
             showAppMessage(`Import completed successfully.\n\n${result.tables} tables and ${result.records} records were imported. The app will reload to show the imported data.`, () => window.location.reload());
           } catch (error) {
             showAppMessage('Import failed. The existing database was not replaced.\n\n' + error.message);

@@ -78,6 +78,32 @@ function pinSymbol(mask,rack) {
   if(mask===rack.available)return rack.fresh?'X':'/';
   return String(countPins(mask));
 }
+function automaticPinMark(mask) {
+  const standing=1023^mask;
+  if(standing===64)return 'seven-pin';
+  if(standing===512)return 'ten-pin';
+  if([17,130,260].includes(standing))return 'stacked-wood';
+  if([576,608,584,616].includes(standing))return 'wide-split';
+  return null;
+}
+function pinExistingMark(ids,ball) {
+  return rows('SELECT Mark FROM ThrowMarks WHERE MatchId=? AND BowlerId=? AND GameNbr=? AND FrameNumber=? AND BallNumber=?',[...ids,ball])[0]?.Mark||null;
+}
+function writePinMark(ids,ball,mark) {
+  if(mark)db.exec({sql:'INSERT OR REPLACE INTO ThrowMarks VALUES (?,?,?,?,?,?)',bind:[...ids,ball,mark]});
+  else db.exec({sql:'DELETE FROM ThrowMarks WHERE MatchId=? AND BowlerId=? AND GameNbr=? AND FrameNumber=? AND BallNumber=?',bind:[...ids,ball]});
+}
+function resolvePinMark(ids,ball,mask,manualSplit,changedPins) {
+  const old=pinExistingMark(ids,ball);
+  const auto=ball===1&&mask!=null?automaticPinMark(mask):null;
+  if(auto)return auto;
+  // A corrected first-ball mask supersedes obsolete automatic marks. Keep a
+  // manually selected basic split unless explicitly switched off.
+  if(manualSplit===true)return 'split';
+  if(manualSplit===false&&old==='split')return null;
+  if(changedPins&&ball===1&&old!=='split')return null;
+  return old;
+}
 function frameMasks(ids) {
   return new Map(rows('SELECT BallNumber,PinsDownMask FROM PinDetails WHERE MatchId=? AND BowlerId=? AND GameNbr=? AND FrameNumber=?',ids).map(r=>[r.BallNumber,r.PinsDownMask]));
 }
@@ -292,7 +318,7 @@ self.onmessage = async event => {
         const columns = rows(`PRAGMA table_info(\"${name}\")`).map(column => column.name);
         return { name, columns, rows: rows(`SELECT * FROM \"${name}\"`) };
       });
-      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v84', exportedAt: new Date().toISOString(), tables } });
+      self.postMessage({ id, ok: true, data: { format: 'BowlingDB-JSON', formatVersion: 1, appVersion: 'b1v85', exportedAt: new Date().toISOString(), tables } });
     } else if (type === 'importDatabase') {
       const backup = requestPayload;
       const expectedNames = ['Lanes','Bowlers','Leagues','Teams','TeamMembers','Matches','Scores','ScoreFrameDetails','ThrowMarks','PracticePlayOrder','MatchSubstitutes','PinDetails'];
@@ -582,6 +608,12 @@ self.onmessage = async event => {
       // other PinDetails record unchanged (even dependent later throws).
       deletePinRecords(ids,[ball]);
       self.postMessage({id,ok:true,data:{Deleted:db.changes()}});
+    } else if (type === 'savePinSplitMark') {
+      const p=requestPayload,ids=pinIdent(p),ball=Number(p.BallNumber);
+      if(!Number.isSafeInteger(ball)||ball<1||ball>(ids[3]===10?3:1)||typeof p.ManualSplit!=='boolean')throw new Error('Invalid split selection.');
+      const mark=resolvePinMark(ids,ball,frameMasks(ids).get(ball),p.ManualSplit,false);
+      writePinMark(ids,ball,mark);
+      self.postMessage({id,ok:true,data:{Mark:mark}});
     } else if (type === 'savePinDetails') {
       const p=requestPayload, ids=pinIdent(p), ball=Number(p.BallNumber), mask=p.PinsDownMask;
       const rolls=Array.isArray(p.Rolls)?p.Rolls.slice():[], masks=frameMasks(ids);
@@ -593,11 +625,14 @@ self.onmessage = async event => {
       if(invalid.length&&!p.AllowInvalidate) {
         self.postMessage({id,ok:true,data:{NeedsConfirmation:true,InvalidBalls:invalid}});return;
       }
-      let scoreSaved=false;
+      let scoreSaved=false,mark=null;
       db.exec('BEGIN IMMEDIATE');
       try {
         deletePinRecords(ids,invalid);
         db.exec({sql:'INSERT INTO PinDetails VALUES (?,?,?,?,?,?) ON CONFLICT(MatchId,BowlerId,GameNbr,FrameNumber,BallNumber) DO UPDATE SET PinsDownMask=excluded.PinsDownMask',bind:[...ids,ball,mask]});
+        // Store pin-derived and manually selected attributes atomically with the throw.
+        mark=resolvePinMark(ids,ball,mask,p.ManualSplit,true);
+        writePinMark(ids,ball,mark);
         // Optional station card shares the same transaction and exact actual-bowler key.
         if(p.Details){
           const card=p.Details;
@@ -611,7 +646,7 @@ self.onmessage = async event => {
         }
         db.exec('COMMIT');
       } catch(e){try{db.exec('ROLLBACK');}catch(_){}throw e;}
-      self.postMessage({id,ok:true,data:{Symbol:symbol,Removed:invalid.length,ScoreSaved:scoreSaved}});
+      self.postMessage({id,ok:true,data:{Symbol:symbol,Removed:invalid.length,ScoreSaved:scoreSaved,Mark:mark}});
     } else if (type === 'syncPinDetails') {
       const p=requestPayload;
       let removed=0;
